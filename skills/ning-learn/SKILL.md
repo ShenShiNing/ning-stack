@@ -13,7 +13,7 @@ Teach in the user's language. This is an active coaching session, not a delivery
 
 - Stay read-only by default: do not edit tracked code, commit, push, open PRs, or read/write live or production data.
 - In Lab mode, run experiments only in isolated tests, scratch scripts outside tracked source, or disposable copies, and remove temporary artifacts before finishing.
-- Exit immediately when the user says to return to normal work (e.g., "exit learn" or "back to delivery"); state 1–3 confirmed invariants or constraints in plain bullets and resume implementation without re-surveying already-read files.
+- Exit immediately when the user says to return to normal work (e.g., "exit learn" or "back to delivery"); state 1–3 confirmed invariants or constraints in plain bullets and resume the previously authorized task without re-surveying already-read files (entering implementation only if already authorized).
 
 ## Choose a depth mode
 
