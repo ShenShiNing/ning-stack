@@ -10,9 +10,9 @@ When the user corrects the same class of mistake a second time, or cleanup finds
 
 1. **Find the classes**: read recent commits, reverts, review findings, agent instruction files and workaround comments; group mistakes. A class counts once it has happened twice.
 2. **Fix each at the highest level that works**:
-   1. Architecture: one owner per piece of state, one supported way per task, internals hidden so the wrong import fails, hand-synced lists replaced by one source, old ways deleted so nobody copies them.
+   1. Architecture and layout: one owner per piece of state, one supported way per task, self-describing file/directory naming, internals hidden so the wrong import fails, hand-synced lists replaced by one source, old ways deleted so nobody copies them.
    2. Types: make the bad state unrepresentable.
-   3. A lint or check whose error message names the exact replacement file, type, or helper to use instead:
+   3. A lint or check (import, layout, naming, or invariant) whose error message names the exact replacement file, type, or helper to use instead:
       - Gate legacy debt with a **shrink-only allowlist** checked against `merge-base` (deletions pass, new additions fail CI).
       - Keep safety and boundary invariants as **non-suppressible Tier-0 rules** (no inline disable comments).
    4. A behavior test (fix or delete tests that pass when behavior breaks or fail when only internals change).
@@ -20,7 +20,7 @@ When the user corrects the same class of mistake a second time, or cleanup finds
 3. **Prove** each new check fails on a real past mistake; run the same command locally and in CI. An exception sits on the offending line with a reason, an expiry and a human's approval.
 4. Keep a rule-to-enforcer table where the project keeps agent rules. A rule that was already written and still repeated gets an enforcer in the same change; a rule whose mistake can no longer happen is dropped.
 
-Each enforcement change ships through [delivery.md](../delivery.md).
+Each enforcement change ships through [Delivery](../flows/delivery.md).
 
 ## Prune prose
 

@@ -11,7 +11,7 @@ Agree on behavior and implementation shape, then give delivery the smallest brie
 
 ## Ground
 
-Read the owner, callers, applicable glossary/ADRs, and the nearest feature, test, and UI precedent. Use [Investigation](methods/investigation.md), How for unfamiliar behavior and Why before reversing a decision. Proceed when current behavior, ownership, and constraints have source pointers. Look up observable facts yourself.
+Read the owner, callers, applicable glossary/ADRs, and the nearest feature, test, and UI precedent. Use [Investigation](../methods/investigation.md), How for unfamiliar behavior and Why before reversing a decision. Proceed when current behavior, ownership, and constraints have source pointers. Look up observable facts yourself.
 
 ## Align
 
@@ -25,9 +25,9 @@ Challenge ambiguous terms against the glossary and concrete scenarios. Update re
 
 For a new or changed interface, sketch caller usage first. State ownership, data/state shape, errors, constraints, test seams, and where modules belong. Existing seams and established patterns need no new design round.
 
-Prefer deep modules: little a caller must know, substantial behavior behind the interface. Keep one authoritative owner per rule and per piece of state so fixed UI, dynamic surfaces, and tool or API entry points share the same implementation. Model mutually exclusive states with discriminated unions rather than correlated boolean flags. Apply the deletion test: if removing a module removes complexity, it is a pass-through; if complexity spreads across callers, it earns its place. A second real implementation or a present ownership/lifecycle need can justify an adapter; hypothetical variability cannot. Make hard cuts where project rules allow instead of layering new capabilities onto half-retired dual paths.
+Prefer deep modules: little a caller must know, substantial behavior behind the interface. Use self-describing file/directory naming and lint/type boundaries so each file's role and allowed dependencies are clear without prose. Keep one authoritative owner per rule and per piece of state so fixed UI, dynamic surfaces, and tool or API entry points share the same implementation. Model mutually exclusive states with discriminated unions rather than correlated boolean flags. Apply the deletion test: if removing a module removes complexity, it is a pass-through; if complexity spreads across callers, it earns its place. A second real implementation or a present ownership/lifecycle need can justify an adapter; hypothetical variability cannot. Make hard cuts where project rules allow instead of layering new capabilities onto half-retired dual paths.
 
-Use [Competing designs](methods/investigation.md) only for contested, irreversible, or unprecedented shapes. A still-contested costly choice may warrant [Interrogate](methods/review.md). During implementation, surface consequential departures from the agreed shape. Repeated workarounds, escape hatches, or caller knowledge of internals are reasons to revisit the sketch rather than accumulate exceptions. When the ADR behind the sketch is the obstacle, propose replacing it ([Shared decisions](../SKILL.md#shared-decisions)).
+Use [Competing designs](../methods/investigation.md) only for contested, irreversible, or unprecedented shapes. A still-contested costly choice may warrant [Interrogate](../methods/review.md). During implementation, surface consequential departures from the agreed shape. Repeated workarounds, escape hatches, or caller knowledge of internals are reasons to revisit the sketch rather than accumulate exceptions. When the ADR behind the sketch is the obstacle, propose replacing it ([Shared decisions](../../SKILL.md#shared-decisions)).
 
 ## Prototype
 

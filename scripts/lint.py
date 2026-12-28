@@ -1,0 +1,434 @@
+#!/usr/bin/env python3
+"""Zero-dependency structural linter for ning-stack."""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+FENCE_RE = re.compile(r"^(```+|~~~+)")
+LINK_RE = re.compile(r"(?<!!)\[[^\]]+\]\(([^)]+)\)")
+HEADING_RE = re.compile(r"^#{1,6}\s+(.*?)\s*$")
+TAG_RE = re.compile(r"<[^>]+>")
+NON_SLUG_RE = re.compile(r"[^\w\s-]", re.UNICODE)
+FRONTMATTER_RE = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
+
+ALLOWED_REFERENCE_DIRS = ("flows", "methods")
+LINE_BUDGETS = {
+    "root_skill": 60,
+    "companion_skill": 65,
+    "flow": 60,
+    "method": 65,
+}
+STALE_TERMS = (
+    "trail.py",
+    "learning.md",
+    "references/delivery.md",
+    "references/design.md",
+    "references/cleanup.md",
+    "references/optimization.md",
+)
+TEXT_SUFFIXES = {".md", ".py", ".yaml", ".yml", ".json"}
+# Built via concatenation so this file does not match its own privacy rule.
+FORBIDDEN_HOME_PREFIXES = (
+    "/ho" + "me/",
+    "/Us" + "ers/",
+)
+
+
+def strip_fences(text: str) -> str:
+    lines = []
+    fence = None
+    for line in text.splitlines():
+        match = FENCE_RE.match(line.lstrip())
+        if match:
+            marker = match.group(1)
+            if fence is None:
+                fence = marker[0]
+            elif marker[0] == fence:
+                fence = None
+            continue
+        if fence is None:
+            lines.append(line)
+    return "\n".join(lines)
+
+
+def slugify_heading(heading: str) -> str:
+    cleaned = TAG_RE.sub("", heading).replace("`", "").strip().lower()
+    cleaned = NON_SLUG_RE.sub("", cleaned)
+    return re.sub(r"\s+", "-", cleaned)
+
+
+def heading_anchors(path: Path) -> set[str]:
+    anchors = set()
+    seen: dict[str, int] = {}
+    for line in strip_fences(path.read_text(encoding="utf-8")).splitlines():
+        match = HEADING_RE.match(line)
+        if not match:
+            continue
+        base = slugify_heading(match.group(1))
+        count = seen.get(base, 0)
+        seen[base] = count + 1
+        anchors.add(base if count == 0 else f"{base}-{count}")
+    return anchors
+
+
+def strip_yaml_comment(line: str) -> str:
+    quote = None
+    escaped = False
+    for index, ch in enumerate(line):
+        if escaped:
+            escaped = False
+            continue
+        if quote == '"' and ch == "\\":
+            escaped = True
+        elif quote is not None:
+            if ch == quote:
+                quote = None
+        elif ch in ('"', "'"):
+            quote = ch
+        elif ch == "#":
+            return line[:index]
+    return line
+
+
+def parse_frontmatter(path: Path) -> tuple[dict[str, str] | None, str | None]:
+    text = path.read_text(encoding="utf-8")
+    match = FRONTMATTER_RE.match(text)
+    if not match:
+        return None, "missing YAML frontmatter"
+    fields: dict[str, str] = {}
+    for raw_line in match.group(1).splitlines():
+        line = strip_yaml_comment(raw_line).strip()
+        if not line or ":" not in line:
+            continue
+        key, value = line.split(":", 1)
+        fields[key.strip()] = value.strip().strip('"').strip("'").strip()
+    return fields, None
+
+
+def parse_openai_interface(path: Path) -> tuple[dict[str, str] | None, str | None]:
+    in_interface = False
+    interface_indent = None
+    fields: dict[str, str] = {}
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        line = strip_yaml_comment(raw_line).rstrip()
+        if not line.strip():
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+        stripped = line.lstrip(" ")
+        if indent == 0:
+            in_interface = stripped == "interface:"
+            interface_indent = None
+            continue
+        if not in_interface:
+            continue
+        if interface_indent is None:
+            interface_indent = indent
+        if indent != interface_indent or ":" not in stripped:
+            continue
+        key, value = stripped.split(":", 1)
+        fields[key.strip()] = value.strip().strip('"').strip("'").strip()
+    if not fields:
+        return None, "missing interface metadata"
+    return fields, None
+
+
+def markdown_files(root: Path) -> list[Path]:
+    files = []
+    for name in ("SKILL.md", "README.md"):
+        p = root / name
+        if p.exists():
+            files.append(p)
+    for subdir in ("skills", "references", "docs", "evals"):
+        base = root / subdir
+        if base.exists():
+            files.extend(sorted(base.rglob("*.md")))
+    return files
+
+
+def active_files(root: Path) -> list[Path]:
+    files = []
+    for name in ("SKILL.md", "README.md"):
+        p = root / name
+        if p.exists():
+            files.append(p)
+    for subdir in ("skills", "references"):
+        base = root / subdir
+        if base.exists():
+            files.extend(sorted(base.rglob("*.md")))
+    return files
+
+
+def tracked_text_files(root: Path) -> list[Path]:
+    if (root / ".git").exists():
+        res = subprocess.run(
+            ["git", "-C", str(root), "ls-files"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if res.returncode == 0:
+            files = []
+            for rel in res.stdout.splitlines():
+                p = root / rel
+                if p.is_file() and p.suffix in TEXT_SUFFIXES:
+                    files.append(p)
+            return sorted(files)
+    files = []
+    for p in root.rglob("*"):
+        if not p.is_file() or p.suffix not in TEXT_SUFFIXES:
+            continue
+        rel_parts = p.relative_to(root).parts
+        if any(part.startswith(".") or part == "__pycache__" for part in rel_parts):
+            continue
+        files.append(p)
+    return sorted(files)
+
+
+def _check_taxonomy(root: Path, errors: list[str]) -> None:
+    refs_dir = root / "references"
+    if not refs_dir.exists():
+        return
+    for md in sorted(refs_dir.rglob("*.md")):
+        rel = md.relative_to(refs_dir)
+        if len(rel.parts) != 2 or rel.parts[0] not in ALLOWED_REFERENCE_DIRS:
+            errors.append(
+                f"taxonomy: references/{rel.as_posix()} must sit directly in "
+                "references/flows/ or references/methods/"
+            )
+
+
+def _check_reachability(root: Path, errors: list[str]) -> None:
+    skill_md = root / "SKILL.md"
+    if not skill_md.exists():
+        errors.append("reachability: missing root SKILL.md")
+        return
+    linked_targets: set[Path] = set()
+    text = strip_fences(skill_md.read_text(encoding="utf-8"))
+    for raw_target in LINK_RE.findall(text):
+        target = raw_target.strip().split()[0]
+        if target.startswith(("http://", "https://", "mailto:", "#")):
+            continue
+        rel_path = target.split("#", 1)[0]
+        linked_targets.add((skill_md.parent / rel_path).resolve())
+
+    required: list[Path] = []
+    for subdir in ALLOWED_REFERENCE_DIRS:
+        base = root / "references" / subdir
+        if base.exists():
+            required.extend(sorted(base.glob("*.md")))
+    skills_dir = root / "skills"
+    if skills_dir.exists():
+        required.extend(sorted(skills_dir.glob("*/SKILL.md")))
+
+    for path in required:
+        if path.resolve() not in linked_targets:
+            rel = path.relative_to(root).as_posix()
+            errors.append(f"reachability: {rel} is not linked from SKILL.md; add a route or remove it")
+
+
+def _check_skill_metadata(root: Path, errors: list[str]) -> None:
+    entries: list[tuple[Path, Path, str]] = [
+        (root / "SKILL.md", root / "agents" / "openai.yaml", "ning-stack"),
+    ]
+    skills_dir = root / "skills"
+    if skills_dir.exists():
+        for skill_md in sorted(skills_dir.glob("*/SKILL.md")):
+            name = skill_md.parent.name
+            entries.append((skill_md, skill_md.parent / "agents" / "openai.yaml", name))
+
+    for skill_md, meta_yaml, expected_name in entries:
+        rel_skill = skill_md.relative_to(root).as_posix()
+        rel_meta = meta_yaml.relative_to(root).as_posix()
+        if not skill_md.exists():
+            errors.append(f"metadata: missing {rel_skill}")
+            continue
+        fm, err = parse_frontmatter(skill_md)
+        if err or fm is None:
+            errors.append(f"metadata: {rel_skill} ({err})")
+        else:
+            if fm.get("name") != expected_name:
+                errors.append(
+                    f"metadata: {rel_skill} frontmatter name {fm.get('name')!r} != {expected_name!r}"
+                )
+            if not fm.get("description"):
+                errors.append(f"metadata: {rel_skill} needs a non-empty description")
+
+        if not meta_yaml.exists():
+            errors.append(f"metadata: missing {rel_meta}")
+            continue
+        interface, err = parse_openai_interface(meta_yaml)
+        if err or interface is None:
+            errors.append(f"metadata: {rel_meta} ({err})")
+            continue
+        if interface.get("display_name") != expected_name:
+            errors.append(
+                f"metadata: {rel_meta} interface.display_name "
+                f"{interface.get('display_name')!r} != {expected_name!r}"
+            )
+        if not interface.get("short_description"):
+            errors.append(f"metadata: {rel_meta} needs a non-empty interface.short_description")
+        if not interface.get("default_prompt"):
+            errors.append(f"metadata: {rel_meta} needs a non-empty interface.default_prompt")
+
+
+def _check_script_tests(root: Path, errors: list[str]) -> None:
+    scripts_dir = root / "scripts"
+    if not scripts_dir.exists():
+        return
+    for script in sorted(scripts_dir.glob("*.py")):
+        if script.name == "__init__.py":
+            continue
+        expected_test = root / "tests" / f"test_{script.stem}.py"
+        if not expected_test.exists():
+            errors.append(
+                f"pairing: scripts/{script.name} is missing tests/test_{script.stem}.py"
+            )
+
+
+def _check_line_budgets(root: Path, errors: list[str]) -> None:
+    checks: list[tuple[Path, int]] = []
+    if (root / "SKILL.md").exists():
+        checks.append((root / "SKILL.md", LINE_BUDGETS["root_skill"]))
+    if (root / "skills").exists():
+        for p in sorted((root / "skills").glob("*/SKILL.md")):
+            checks.append((p, LINE_BUDGETS["companion_skill"]))
+    if (root / "references" / "flows").exists():
+        for p in sorted((root / "references" / "flows").glob("*.md")):
+            checks.append((p, LINE_BUDGETS["flow"]))
+    if (root / "references" / "methods").exists():
+        for p in sorted((root / "references" / "methods").glob("*.md")):
+            checks.append((p, LINE_BUDGETS["method"]))
+
+    for path, limit in checks:
+        count = len(path.read_text(encoding="utf-8").splitlines())
+        if count > limit:
+            rel = path.relative_to(root).as_posix()
+            errors.append(f"budget: {rel} has {count} lines (limit {limit}); trim or move detail")
+
+
+def _check_links(root: Path, errors: list[str]) -> None:
+    anchor_cache: dict[Path, set[str]] = {}
+    for md in markdown_files(root):
+        rel_md = md.relative_to(root).as_posix()
+        text = strip_fences(md.read_text(encoding="utf-8"))
+        for raw_target in LINK_RE.findall(text):
+            target = raw_target.strip().split()[0]
+            if target.startswith(("http://", "https://", "mailto:")):
+                continue
+            if target.startswith("#"):
+                dest = md
+                anchor = target[1:]
+            elif "#" in target:
+                rel, anchor = target.split("#", 1)
+                dest = (md.parent / rel).resolve()
+            else:
+                dest = (md.parent / target).resolve()
+                anchor = None
+            if not dest.exists():
+                errors.append(f"link: {rel_md} -> {raw_target} (missing file)")
+                continue
+            if anchor:
+                anchors = anchor_cache.setdefault(dest, heading_anchors(dest))
+                if anchor not in anchors:
+                    errors.append(f"link: {rel_md} -> {raw_target} (missing anchor #{anchor})")
+
+
+def _check_stale_references(root: Path, errors: list[str]) -> None:
+    for md in active_files(root):
+        rel_md = md.relative_to(root).as_posix()
+        text = md.read_text(encoding="utf-8")
+        for term in STALE_TERMS:
+            if term in text:
+                errors.append(f"stale: {rel_md} references removed/moved term {term!r}")
+
+
+def _check_privacy(root: Path, errors: list[str]) -> None:
+    for path in tracked_text_files(root):
+        rel = path.relative_to(root).as_posix()
+        text = path.read_text(encoding="utf-8")
+        for lineno, line in enumerate(text.splitlines(), start=1):
+            for prefix in FORBIDDEN_HOME_PREFIXES:
+                if prefix in line:
+                    errors.append(
+                        f"privacy: {rel}:{lineno} contains local path prefix {prefix!r}; "
+                        "remove personal path"
+                    )
+
+
+def _check_evals(root: Path, errors: list[str]) -> None:
+    evals_dir = root / "evals"
+    if not evals_dir.exists():
+        return
+    for json_path in sorted(evals_dir.glob("*.json")):
+        rel = json_path.relative_to(root).as_posix()
+        try:
+            data = json.loads(json_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            errors.append(f"evals: {rel} invalid JSON ({exc.msg})")
+            continue
+        cases = data.get("cases") if isinstance(data, dict) else None
+        if not isinstance(cases, list) or not cases:
+            errors.append(f"evals: {rel} must contain a non-empty 'cases' list")
+            continue
+        seen_ids: set[str] = set()
+        for idx, case in enumerate(cases):
+            if not isinstance(case, dict):
+                errors.append(f"evals: {rel} cases[{idx}] must be an object")
+                continue
+            cid = case.get("id")
+            if not isinstance(cid, str) or not cid.strip():
+                errors.append(f"evals: {rel} cases[{idx}].id must be a non-empty string")
+            elif cid in seen_ids:
+                errors.append(f"evals: {rel} duplicate case id {cid!r}")
+            else:
+                seen_ids.add(cid)
+            for field in ("request", "snapshot"):
+                val = case.get(field)
+                if not isinstance(val, str) or not val.strip():
+                    errors.append(f"evals: {rel} cases[{idx}].{field} must be a non-empty string")
+            expected = case.get("expected")
+            if (
+                not isinstance(expected, list)
+                or not expected
+                or not all(isinstance(item, str) and item.strip() for item in expected)
+            ):
+                errors.append(
+                    f"evals: {rel} cases[{idx}].expected must be a non-empty list of strings"
+                )
+
+
+def lint_repo(root: Path) -> list[str]:
+    root = root.resolve()
+    errors: list[str] = []
+    _check_taxonomy(root, errors)
+    _check_reachability(root, errors)
+    _check_skill_metadata(root, errors)
+    _check_script_tests(root, errors)
+    _check_line_budgets(root, errors)
+    _check_links(root, errors)
+    _check_stale_references(root, errors)
+    _check_privacy(root, errors)
+    _check_evals(root, errors)
+    return errors
+
+
+def main(argv: list[str] | None = None) -> int:
+    root = Path(argv[0]) if argv else ROOT
+    errors = lint_repo(root)
+    if errors:
+        for err in errors:
+            print(f"- {err}", file=sys.stderr)
+        print(f"FAIL: {len(errors)} structural lint error(s)", file=sys.stderr)
+        return 1
+    print(f"PASS: structural lint clean ({root})")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

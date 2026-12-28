@@ -34,7 +34,7 @@ Read the original request, PR/thread, findings, later corrections, and actual co
 
 For a replacement PR, import original commits and add fixes separately; honor an explicitly requested in-place or stacked continuation. Preserve authorship and co-author trailers, credit contributors and link the original, retaining verified human credit through a squash. Do not alter or close the original without authorization.
 
-Check the current base and competing work as in Modernize. Independently verify the original failure and relevant workflows, then resume [Delivery](../delivery.md) at Stage 1. Report inherited, changed, verified, and credited work.
+Check the current base and competing work as in Modernize. Independently verify the original failure and relevant workflows, then resume [Delivery](../flows/delivery.md). Report inherited, changed, verified, and credited work.
 
 ## Modernize
 

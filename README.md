@@ -10,7 +10,7 @@ Build complex things as simply as possible. Keep one owner accountable, agree on
 | --- | --- |
 | Engineering methods | Investigation, diagnosis, domain and interface design, prototypes, specifications, testing, verification, review, architecture analysis, and continuity. Use them independently or together. |
 | Four workflows | Design, delivery, cleanup, and optimization compose the methods around an outcome and finish line. |
-| Executable tools | Read-only GitHub PR gate (`ready`, `queued`, and `merged` modes). |
+| Executable tools | Zero-dependency structural linter (`scripts/lint.py`) and read-only GitHub PR gate (`scripts/gate.py`, `ready`/`queued`/`merged` modes). |
 | Project instructions | Supply product constraints, architecture, commands, model choices, permissions, and merge requirements. |
 
 Matt's skills contribute decision clarity, deep modules, vertical slices, and behavior-focused tests. pstack contributes investigation, design exploration, blast-radius analysis, and structural correction. tstack contributes delivery finish lines, bounded review, PR supervision, and continuity. The [source map](docs/provenance.md) explains the adaptations.
@@ -28,14 +28,14 @@ Matt's skills contribute decision clarity, deep modules, vertical slices, and be
 
 | Flow | Purpose | Reference |
 | --- | --- | --- |
-| Design | Understand the existing system, resolve consequential choices, shape the implementation, and agree on a brief or specification. | [Design](references/design.md) |
-| Delivery | Carry an agreed change through implementation, proof, independent review, and the requested finish line. | [Delivery](references/delivery.md) |
-| Cleanup | Remove debt, dead code, stale comments, and unnecessary tests against explicit standards, with evidence for each change. | [Cleanup](references/cleanup.md) |
-| Optimization | Reassess logical and physical architecture, including the premises behind earlier decisions. Keeping the current design is a valid outcome. | [Optimization](references/optimization.md) |
+| Design | Understand the existing system, resolve consequential choices, shape the implementation, and agree on a brief or specification. | [Design](references/flows/design.md) |
+| Delivery | Carry an agreed change through implementation, proof, independent review, and the requested finish line. | [Delivery](references/flows/delivery.md) |
+| Cleanup | Remove debt, dead code, stale comments, and unnecessary tests against explicit standards, with evidence for each change. | [Cleanup](references/flows/cleanup.md) |
+| Optimization | Reassess logical and physical architecture, including the premises behind earlier decisions. Keeping the current design is a valid outcome. | [Optimization](references/flows/optimization.md) |
 
 ## Use a method or compose a workflow
 
-`SKILL.md` is one discoverable entrypoint. A focused review or investigation goes straight to its method; an end-to-end change uses a workflow. Loading is conditional in both cases.
+`SKILL.md` is one discoverable entrypoint. Bounded local fixes stay on its fast path without loading `delivery.md`; a focused review or investigation goes straight to its method, and multi-stage PR/R2 work loads a flow. Loading is conditional in all cases.
 
 Ask the agent to use ning-stack to investigate a decision, prototype a state model, review a diff, audit test value, or resume work. These requests do not require a delivery cycle. Shipping code, publishing artifacts, or changing external state still requires the corresponding authorization.
 
@@ -118,13 +118,14 @@ It reads classic branch protection and active branch rules to catch required che
 
 It neither changes PR state nor merges. `reviewDecision` is only an extra veto: an empty value, `APPROVED`, or `REVIEW_REQUIRED` does not establish independent review or satisfy required approvals. Review acceptance, required GitHub approvals, authorization, queue state, skipped/`fast_only` check scope, base interactions, and the final pinned merge remain the owner's responsibility. A pass is a snapshot, not protection against later head, base, or review changes.
 
-Tests use the Python standard library:
+Structural lint and tests use the Python standard library:
 
 ```bash
+python3 scripts/lint.py
 python3 -m unittest discover -s tests
 ```
 
-GitHub Actions runs the same tests on pushes and pull requests.
+`scripts/lint.py` enforces repository layout (`references/flows/` vs `references/methods/`), reachability from `SKILL.md`, skill metadata, script-to-test pairing, line budgets, relative links/anchors, stale references, privacy hygiene, and `evals/*.json` schemas. GitHub Actions runs both on pushes and pull requests.
 
 Continuity instruction changes also use the [behavior replay cases](evals/README.md). These are independent decision exercises, separate from deterministic script tests; they do not establish unattended runtime reliability.
 

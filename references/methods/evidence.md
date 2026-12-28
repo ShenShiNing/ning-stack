@@ -1,6 +1,6 @@
 # Evidence
 
-Read the relevant section: Tests, Ladder, Blast radius, Reuse, Numbers, or Verification harness. Risk classes and routine proof live in [Delivery](../delivery.md).
+Read the relevant section: Tests, Ladder, Blast radius, Reuse, Numbers, or Verification harness. Risk classes and routine proof live in [Delivery](../flows/delivery.md).
 
 ## Tests
 
@@ -10,7 +10,7 @@ Test observable behavior through public interfaces, at the highest existing seam
 - Prefer literal expectations, worked examples, or specification examples over recomputing the implementation's answer.
 - Mock existing external boundaries (network, provider, clock), not private collaborators. A refactor that preserves behavior should preserve tests.
 - If no honest seam reproduces the bug, report the gap instead of adding a shallow test for confidence.
-- Visual-only changes use captures. Stateful UI and multi-surface interactions must exercise out-of-order async responses, scope or permission revocation clearing stale state and disabled actions, and both narrow and wide viewports on a real running surface rather than mocked DOM alone. Mechanical changes may rely on existing tests when project rules permit. Deleting tests requires the coverage decision in [Cleanup](../cleanup.md).
+- Visual-only changes use captures. Stateful UI and multi-surface interactions must exercise out-of-order async responses, scope or permission revocation clearing stale state and disabled actions, and both narrow and wide viewports on a real running surface rather than mocked DOM alone. Mechanical changes may rely on existing tests when project rules permit. Deleting tests requires the coverage decision in [Cleanup](../flows/cleanup.md).
 - Mutation proof, when needed, runs in a disposable copy; verify the intended mutation actually landed.
 
 ## Ladder
