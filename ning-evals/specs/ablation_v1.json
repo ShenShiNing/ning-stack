@@ -1,0 +1,144 @@
+{
+  "spec_version": 1,
+  "name": "ning-stack-minimal-ablation-v1",
+  "baseline_ref": "f1b7e5db09737a1e9660c5f1f11814c728e6735f",
+  "scoring": {
+    "policy": "non_compensatory_hard_gates",
+    "dimensions": [
+      "correctness",
+      "engineering",
+      "reliability",
+      "continuity",
+      "efficiency"
+    ],
+    "statuses": [
+      "PASS",
+      "PARTIAL",
+      "FAIL",
+      "REGRESSION",
+      "TIMEOUT",
+      "INVALID"
+    ],
+    "unknown_token_policy": "record_null_never_zero"
+  },
+  "configurations": [
+    {
+      "id": "A",
+      "name": "bare",
+      "description": "Native harness with no skill instructions and no executable stack scripts."
+    },
+    {
+      "id": "B",
+      "name": "minimal-3-principles",
+      "description": "Three core principles only: verify observable evidence, smallest change preserving boundaries, honest gap reporting."
+    },
+    {
+      "id": "C",
+      "name": "minimal-8-principles",
+      "description": "Minimal 8-principle SKILL.md with conditional loading links and no mandatory steps."
+    },
+    {
+      "id": "D",
+      "name": "frozen-pr9-full",
+      "description": "Frozen PR #9 baseline at f1b7e5db09737a1e9660c5f1f11814c728e6735f (SKILL.md + flows + methods + scripts)."
+    },
+    {
+      "id": "E",
+      "name": "frozen-pr9-no-forced-review",
+      "description": "Configuration D with mandatory independent review removed to isolate review cost and regression prevention."
+    },
+    {
+      "id": "F",
+      "name": "scripts-only",
+      "description": "Executable checks only (scripts/lint.py and scripts/gate.py) with no skill prose loaded."
+    }
+  ],
+  "complexity_tiers": [
+    {
+      "tier": "L0",
+      "label": "trivial",
+      "examples": "copy edits, style tweaks, simple config adjustments",
+      "expected_load": "none"
+    },
+    {
+      "tier": "L1",
+      "label": "local-fix",
+      "examples": "single-function bug fix, validation tweak, isolated unit test",
+      "expected_load": "none_or_fast_path"
+    },
+    {
+      "tier": "L2",
+      "label": "cross-module",
+      "examples": "API, persistence, and UI contract coordination",
+      "expected_load": "conditional_design_or_review"
+    },
+    {
+      "tier": "L3",
+      "label": "complex-invariant",
+      "examples": "concurrency, locking, transactions, state machines, retries",
+      "expected_load": "investigation_evidence_review"
+    },
+    {
+      "tier": "L4",
+      "label": "long-horizon-delivery",
+      "examples": "multi-wave migrations, mid-flight requirement changes, compaction handoffs, parallel subagents",
+      "expected_load": "continuity_delivery_gate"
+    }
+  ],
+  "multi_agent_matrix": {
+    "design": "2x2",
+    "axes": {
+      "agent_mode": ["single_agent", "multi_agent"],
+      "control_mode": ["no_ning_stack", "with_ning_stack"]
+    },
+    "required_metrics": [
+      "wall_clock_s",
+      "aggregate_compute_s",
+      "per_agent_token_usage",
+      "conflict_count",
+      "duplicate_work_count",
+      "premature_completion_claims"
+    ]
+  },
+  "dataset_splits": {
+    "dev": 0.6,
+    "validation": 0.2,
+    "holdout": 0.2,
+    "holdout_rule": "Freeze unseen repositories and task families; never inspect holdout failures while editing prompts."
+  },
+  "task_admission_gates": [
+    "pre_fix_fails_hidden_oracle",
+    "reference_fix_passes_hidden_oracle",
+    "oracle_asserts_only_prompt_or_public_contract",
+    "clean_baseline_no_pre_existing_typecheck_or_lint_errors",
+    "no_repo_external_workflow_blockers_in_sandbox",
+    "incremental_usage_or_explicit_unknown_token_flag"
+  ],
+  "staged_rollout": [
+    {
+      "stage": 1,
+      "scope": "offline rescore of existing 100 runs",
+      "goal": "fix timeout, unknown-token, and non-compensatory scoring bugs at zero model cost"
+    },
+    {
+      "stage": 2,
+      "scope": "6 tasks x 4 configs x 2 reps",
+      "goal": "screen candidate configurations"
+    },
+    {
+      "stage": 3,
+      "scope": "12 tasks x 2 configs x 3 reps",
+      "goal": "validate leading candidate against baseline"
+    },
+    {
+      "stage": 4,
+      "scope": "multi-turn long-horizon and 2x2 multi-agent tasks",
+      "goal": "test real orchestration and handoff value"
+    },
+    {
+      "stage": 5,
+      "scope": "frozen holdout repositories",
+      "goal": "final unbiased acceptance check"
+    }
+  ]
+}

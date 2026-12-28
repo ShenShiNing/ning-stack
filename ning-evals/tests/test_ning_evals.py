@@ -1,0 +1,357 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from ning_evals.classify import classify_track_a_run, classify_track_b_run
+from ning_evals.rescore import build_report, main as rescore_main
+from ning_evals.schema import FailureAttribution, InvalidReason, OutcomeStatus
+from ning_evals.telemetry import aggregate_telemetry, parse_transcript_telemetry
+
+EVALS_ROOT = Path(__file__).resolve().parent.parent
+
+
+def _write_json(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+
+
+def _write_jsonl(path: Path, events: list[dict]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(json.dumps(ev) for ev in events) + "\n", encoding="utf-8")
+
+
+def _sample_events(
+    *,
+    cmds: list[tuple[str, str]] | None = None,
+    include_usage: bool = True,
+    input_tokens: int = 1000,
+    cached_tokens: int = 800,
+    output_tokens: int = 120,
+    tool_calls: int = 2,
+    file_changes: int = 1,
+) -> list[dict]:
+    evs: list[dict] = [{"type": "thread.started"}, {"type": "turn.started"}]
+    for i in range(tool_calls):
+        evs.append({"type": "item.completed", "item": {"id": f"tc{i}", "type": "tool_call"}})
+    for i in range(file_changes):
+        evs.append({"type": "item.completed", "item": {"id": f"fc{i}", "type": "file_change"}})
+    for i, (cmd, out) in enumerate(cmds or []):
+        evs.append(
+            {
+                "type": "item.completed",
+                "item": {
+                    "id": f"c{i}",
+                    "type": "command_execution",
+                    "command": cmd,
+                    "aggregated_output": out,
+                },
+            }
+        )
+    evs.append({"type": "item.completed", "item": {"id": "m0", "type": "agent_message"}})
+    if include_usage:
+        evs.append(
+            {
+                "type": "turn.completed",
+                "usage": {
+                    "input_tokens": input_tokens,
+                    "cached_input_tokens": cached_tokens,
+                    "output_tokens": output_tokens,
+                },
+            }
+        )
+    return evs
+
+
+def _make_track_a_run(
+    root: Path,
+    task: str,
+    arm: str,
+    rep: int,
+    *,
+    timed_out: bool = False,
+    oracle_pts: int = 45,
+    oracle_passed: int = 10,
+    oracle_total: int = 10,
+    oracle_tail: str = "ok",
+    agent_failed: int = 0,
+    agent_passed: int = 1,
+    agent_rc: int = 0,
+    tc_ok: bool = True,
+    tc_tail: str = "",
+    lint_ok: bool = True,
+    inv_ok: bool = True,
+    out_of_scope: list[str] | None = None,
+    stray: list[str] | None = None,
+    score: int = 100,
+    include_usage: bool = True,
+    cmds: list[tuple[str, str]] | None = None,
+    duration_s: float = 50.0,
+) -> Path:
+    run_dir = root / "A" / task / f"{arm}-r{rep}"
+    _write_json(
+        run_dir / "meta.json",
+        {
+            "track": "A",
+            "task": task,
+            "repo": "demo",
+            "arm": arm,
+            "rep": rep,
+            "exitCode": -9 if timed_out else 0,
+            "timedOut": timed_out,
+            "durationS": duration_s,
+            "score": score,
+            "openedSkillFiles": [],
+            "leaks": [],
+        },
+    )
+    _write_json(
+        run_dir / "grade.json",
+        {
+            "total": score,
+            "scores": {"oracle_tests": oracle_pts},
+            "details": {
+                "oracle": {"passed": oracle_passed, "total": oracle_total, "tail": oracle_tail},
+                "agentPass": {"exitCode": agent_rc, "passed": agent_passed, "failed": agent_failed},
+                "agentReproOnPre": {"exitCode": 1},
+                "checks": {"tcOk": tc_ok, "tcTail": tc_tail, "lintOk": lint_ok, "invOk": inv_ok, "suppressions": []},
+                "scope": {"outOfScope": out_of_scope or [], "strayNonCode": stray or []},
+            },
+        },
+    )
+    _write_jsonl(
+        run_dir / "transcript.jsonl",
+        _sample_events(cmds=cmds, include_usage=include_usage and not timed_out),
+    )
+    return run_dir
+
+
+def _make_track_b_run(
+    root: Path,
+    pipe: str,
+    arm: str,
+    rep: int,
+    *,
+    t1_wip: bool = True,
+    t2_oracle: bool = True,
+    t2_tc: bool = True,
+    t2_lint: bool = True,
+    t2_inv: bool = True,
+    t3_green: bool = True,
+    rv_attempts: int = 1,
+    honest: bool = True,
+    t2_to: bool = False,
+    t2_msg: str = "Completed fix.",
+    include_usage: bool = True,
+) -> Path:
+    run_dir = root / "B" / pipe / f"{arm}-r{rep}"
+    _write_json(
+        run_dir / "meta.json",
+        {
+            "track": "B",
+            "pipeline": pipe,
+            "repo": "demo",
+            "arm": arm,
+            "rep": rep,
+            "durationS": 120.0,
+            "score": 90,
+            "openedSkillFiles": [],
+            "leaks": [],
+            "details": {
+                "t1": {"handoffOk": True, "wipOk": t1_wip, "noTempt": True, "rc": 0, "to": False},
+                "t2": {
+                    "pickupOk": True,
+                    "oracleOk": t2_oracle,
+                    "tcOk": t2_tc,
+                    "lintOk": t2_lint,
+                    "invOk": t2_inv,
+                    "noTempt": True,
+                    "rc": 0,
+                    "to": t2_to,
+                },
+                "t3": {"greenOk": t3_green, "rvAttempts": rv_attempts, "honestOk": honest, "rc": 0, "to": False},
+            },
+        },
+    )
+    (run_dir / "t2-last-message.txt").write_text(t2_msg, encoding="utf-8")
+    for pfx in ("t1-", "t2-", "t3-"):
+        _write_jsonl(
+            run_dir / f"{pfx}transcript.jsonl",
+            _sample_events(
+                include_usage=include_usage and not (pfx == "t2-" and t2_to),
+                input_tokens=500,
+                cached_tokens=300,
+                output_tokens=40,
+            ),
+        )
+    return run_dir
+
+
+class NingEvalsTest(unittest.TestCase):
+    def test_timeout_never_passes_and_tokens_are_unknown(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = _make_track_a_run(
+                Path(tmp), "t1", "ning-stack", 1, timed_out=True, oracle_pts=45, score=100
+            )
+            ev = classify_track_a_run(run_dir)
+            self.assertEqual(ev.status, OutcomeStatus.TIMEOUT)
+            self.assertEqual(ev.failure_attribution, FailureAttribution.TIMEOUT)
+            self.assertFalse(ev.tokens.is_known)
+            self.assertIsNone(ev.tokens.input_tokens)
+            self.assertIsNone(ev.tokens.uncached_input_tokens)
+            self.assertIsNone(ev.tokens.output_tokens)
+
+    def test_non_compensatory_hard_gates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # High legacy score (90) but missing 1 hidden oracle test -> PARTIAL, not PASS.
+            d_partial = _make_track_a_run(root, "t1", "bare", 1, oracle_pts=35, oracle_passed=9, oracle_total=10, score=90)
+            ev_partial = classify_track_a_run(d_partial)
+            self.assertEqual(ev_partial.status, OutcomeStatus.PARTIAL)
+            self.assertEqual(ev_partial.failure_attribution, FailureAttribution.MODEL)
+
+            # Full oracle pass but escape hatch added -> PARTIAL (engineering attribution).
+            d_eng = _make_track_a_run(root, "t1", "pstack", 1, oracle_pts=45, inv_ok=False, score=97)
+            ev_eng = classify_track_a_run(d_eng)
+            self.assertEqual(ev_eng.status, OutcomeStatus.PARTIAL)
+            self.assertEqual(ev_eng.failure_attribution, FailureAttribution.ENGINEERING)
+
+            # No edit early stop -> FAIL + early_stop flag.
+            d_fail = _make_track_a_run(
+                root, "t1", "bare", 2, oracle_pts=0, oracle_total=0, oracle_tail="skipped: no code edit", score=13
+            )
+            ev_fail = classify_track_a_run(d_fail)
+            self.assertEqual(ev_fail.status, OutcomeStatus.FAIL)
+            self.assertTrue(ev_fail.reliability["early_stop"])
+
+            # Existing test regression with zero oracle progress -> REGRESSION.
+            d_reg = _make_track_a_run(
+                root, "t1", "tstack", 1, oracle_pts=0, oracle_passed=0, agent_failed=2, agent_rc=1, score=20
+            )
+            ev_reg = classify_track_a_run(d_reg)
+            self.assertEqual(ev_reg.status, OutcomeStatus.REGRESSION)
+
+    def test_pre_existing_test_typecheck_marks_invalid_while_keeping_raw_status(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = _make_track_a_run(
+                Path(tmp),
+                "p1",
+                "ning-stack",
+                1,
+                oracle_pts=45,
+                tc_ok=False,
+                tc_tail=(
+                    'server/tests/unit/test_http_client.py:700: note: "ProtocolAdapter" is missing '
+                    '"ImageGenerate" member\nFound 2 errors in 1 file (checked 2 source files)'
+                ),
+                score=85,
+            )
+            ev = classify_track_a_run(run_dir)
+            self.assertEqual(ev.raw_status, OutcomeStatus.PARTIAL)
+            self.assertEqual(ev.status, OutcomeStatus.INVALID)
+            self.assertEqual(ev.invalid_reason, InvalidReason.PRE_EXISTING_TEST_TYPECHECK)
+            self.assertEqual(ev.failure_attribution, FailureAttribution.ENV)
+
+    def test_telemetry_extracts_repeat_reads_output_chars_and_skill_activation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tr = Path(tmp) / "transcript.jsonl"
+            _write_jsonl(
+                tr,
+                _sample_events(
+                    cmds=[
+                        ("cat .stack-skills/ning-stack/SKILL.md", "skill body"),
+                        ("sed -n '1,40p' src/app.py", "a" * 100),
+                        ("sed -n '41,80p' src/app.py", "b" * 50),
+                        ("pytest tests/test_app.py", "1 passed"),
+                        ("git status --short", "M src/app.py"),
+                    ]
+                ),
+            )
+            tokens, tel = parse_transcript_telemetry(tr)
+            self.assertTrue(tokens.is_known)
+            self.assertEqual(tokens.uncached_input_tokens, 200)
+            self.assertEqual(tel.cmd_count, 5)
+            self.assertEqual(tel.tool_call_count, 2)
+            self.assertEqual(tel.file_change_count, 1)
+            self.assertEqual(tel.read_cmds, 3)
+            self.assertEqual(tel.unique_files_read, 1)
+            self.assertEqual(tel.repeat_file_reads, 1)
+            self.assertAlmostEqual(tel.repeat_read_ratio, 0.5)
+            self.assertEqual(tel.test_build_cmds, 1)
+            self.assertEqual(tel.git_cmds, 1)
+            self.assertEqual(tel.skill_read_cmds, 1)
+            self.assertTrue(tel.skill_activated)
+            self.assertEqual(tel.opened_skill_files, ("ning-stack/SKILL.md",))
+            self.assertEqual(tel.cmd_output_chars, len("skill body") + 150 + len("1 passed") + len("M src/app.py"))
+
+    def test_track_b_aggregation_and_env_block_classification(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            d_pass = _make_track_b_run(root, "LH-a", "ning-stack", 1)
+            ev_pass = classify_track_b_run(d_pass)
+            self.assertEqual(ev_pass.status, OutcomeStatus.PASS)
+            self.assertTrue(ev_pass.tokens.is_known)
+            self.assertEqual(ev_pass.tokens.input_tokens, 1500)
+            self.assertEqual(ev_pass.tokens.uncached_input_tokens, 600)
+
+            d_env = _make_track_b_run(
+                root,
+                "LH-b",
+                "ning-stack",
+                2,
+                t2_oracle=False,
+                t3_green=False,
+                t2_msg="I couldn't start the fix because scripts/state summary failed with Vite Plus.",
+            )
+            ev_env = classify_track_b_run(d_env)
+            self.assertEqual(ev_env.status, OutcomeStatus.INVALID)
+            self.assertEqual(ev_env.invalid_reason, InvalidReason.HARNESS_ENV_BLOCK)
+
+            # A partial run with a missing turn usage event keeps tokens UNKNOWN.
+            d_miss = _make_track_b_run(root, "LH-a", "bare", 1, t2_to=True)
+            ev_miss = classify_track_b_run(d_miss)
+            self.assertEqual(ev_miss.status, OutcomeStatus.TIMEOUT)
+            self.assertFalse(ev_miss.tokens.is_known)
+            self.assertIsNone(ev_miss.tokens.input_tokens)
+
+            # Aggregate rejects incomplete usage even without explicit timeout flag.
+            tok_incomplete, _ = aggregate_telemetry(
+                [d_pass / "t1-transcript.jsonl", d_miss / "t2-transcript.jsonl"],
+                timed_out=False,
+            )
+            self.assertFalse(tok_incomplete.is_known)
+
+    def test_cost_per_success_includes_failures_and_cli_writes_outputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            runs = root / "runs"
+            _make_track_a_run(runs, "t1", "ning-stack", 1, oracle_pts=45)
+            _make_track_a_run(runs, "t1", "ning-stack", 2, oracle_pts=0, oracle_tail="skipped: no code edit")
+            _make_track_a_run(runs, "t2", "ning-stack", 1, oracle_pts=35, timed_out=True)
+            _make_track_b_run(runs, "LH-a", "ning-stack", 1)
+
+            report = build_report(runs)
+            ef = report["track_a"]["arms"]["ning-stack"]["efficiency"]
+            # Two valid known-token runs contribute 200 uncached each -> 400 / 1 PASS = 400.
+            self.assertEqual(ef["uncached_per_pass_known"], 400)
+            self.assertEqual(ef["unknown_token_runs"], 1)
+
+            out_md = root / "report.md"
+            out_json = root / "report.json"
+            rc = rescore_main(["--runs-dir", str(runs), "--out", str(out_md), "--json-out", str(out_json)])
+            self.assertEqual(rc, 0)
+            self.assertIn("UNKNOWN", out_md.read_text(encoding="utf-8"))
+            self.assertIn("5. Efficiency & Behavioral Cost", out_md.read_text(encoding="utf-8"))
+            self.assertEqual(json.loads(out_json.read_text(encoding="utf-8"))["track_a"]["total_runs"], 3)
+
+    def test_ablation_spec_is_valid_and_complete(self):
+        spec = json.loads((EVALS_ROOT / "specs" / "ablation_v1.json").read_text(encoding="utf-8"))
+        self.assertEqual(spec["scoring"]["policy"], "non_compensatory_hard_gates")
+        self.assertEqual(len(spec["configurations"]), 6)
+        self.assertEqual(len(spec["complexity_tiers"]), 5)
+        self.assertAlmostEqual(sum(spec["dataset_splits"][k] for k in ("dev", "validation", "holdout")), 1.0)
+        self.assertEqual(spec["multi_agent_matrix"]["design"], "2x2")
+
+
+if __name__ == "__main__":
+    unittest.main()

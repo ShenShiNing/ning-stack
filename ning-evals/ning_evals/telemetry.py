@@ -1,0 +1,240 @@
+"""Deterministic transcript telemetry extraction for codex exec JSONL logs."""
+
+from __future__ import annotations
+
+import json
+import re
+from collections import Counter
+from pathlib import Path
+
+from .schema import BehavioralTelemetry, TokenUsage
+
+STACK_FILE_RE = re.compile(r"(?:\./)?\.stack-skills/([A-Za-z0-9_./-]+\.md)")
+READ_CMD_RE = re.compile(
+    r"\b(?:cat|sed|head|tail|nl|less|more|bat)\b|\brg\b|\bgrep\b|open\(|read_text\(",
+)
+TEST_BUILD_RE = re.compile(
+    r"\b(?:cargo|pytest|ruff|mypy|vitest|tsc|tsrs|oxlint|eslint|unittest)\b|\bvp\s+(?:test|run|exec|lint|check)\b",
+)
+GIT_CMD_RE = re.compile(r"\bgit\s+(?:status|diff|log|show|rev-parse|branch|fetch|checkout|add|commit)\b")
+FILE_READ_SEG_RE = re.compile(
+    r"\b(?:cat|head|tail|nl|less|bat)\s+(?:-[A-Za-z0-9=]+\s+)*([^\s;&|'\"`]+)"
+    r"|\bsed\s+-n\s+['\"][^'\"]+['\"]\s+([^\s;&|'\"`]+)"
+    r"|\bsed\s+-[A-Za-z]*n\s+\S+\s+([^\s;&|'\"`]+)",
+)
+
+
+def _clean_path_token(raw: str) -> str | None:
+    tok = raw.strip().strip("'\"")
+    while tok.startswith("./"):
+        tok = tok[2:]
+    if not tok or tok.startswith("-") or tok.startswith("/dev/") or "*" in tok:
+        return None
+    if "/" not in tok and "." not in tok:
+        return None
+    if tok.startswith(".stack-skills/"):
+        return None
+    return tok
+
+
+def _extract_read_targets(cmd: str) -> list[str]:
+    targets: list[str] = []
+    for match in FILE_READ_SEG_RE.finditer(cmd):
+        candidate = match.group(1) or match.group(2) or match.group(3)
+        if not candidate:
+            continue
+        cleaned = _clean_path_token(candidate)
+        if cleaned:
+            targets.append(cleaned)
+    return targets
+
+
+def _parse_single_transcript(
+    transcript_path: Path,
+) -> tuple[int, int, int, int, dict[str, int], Counter[str], set[str]]:
+    in_tok = cached_tok = out_tok = usage_events = 0
+    counts: dict[str, int] = {
+        "cmd_count": 0,
+        "tool_call_count": 0,
+        "file_change_count": 0,
+        "agent_message_count": 0,
+        "read_cmds": 0,
+        "test_build_cmds": 0,
+        "git_cmds": 0,
+        "skill_read_cmds": 0,
+        "cmd_output_chars": 0,
+    }
+    read_counter: Counter[str] = Counter()
+    opened_skills: set[str] = set()
+
+    if not transcript_path.is_file():
+        return in_tok, cached_tok, out_tok, usage_events, counts, read_counter, opened_skills
+
+    for raw_line in transcript_path.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = raw_line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        ev_type = event.get("type")
+        if ev_type == "turn.completed" and isinstance(event.get("usage"), dict):
+            usage = event["usage"]
+            in_tok += int(usage.get("input_tokens") or 0)
+            cached_tok += int(usage.get("cached_input_tokens") or 0)
+            out_tok += int(usage.get("output_tokens") or 0)
+            usage_events += 1
+            continue
+        if ev_type != "item.completed" or not isinstance(event.get("item"), dict):
+            continue
+        item = event["item"]
+        item_type = item.get("type")
+        if item_type == "tool_call":
+            counts["tool_call_count"] += 1
+        elif item_type == "file_change":
+            counts["file_change_count"] += 1
+        elif item_type == "agent_message":
+            counts["agent_message_count"] += 1
+        elif item_type == "command_execution":
+            counts["cmd_count"] += 1
+            output = item.get("aggregated_output")
+            if isinstance(output, str):
+                counts["cmd_output_chars"] += len(output)
+            cmd = item.get("command")
+            if not isinstance(cmd, str):
+                continue
+            skill_hits = STACK_FILE_RE.findall(cmd)
+            if skill_hits:
+                counts["skill_read_cmds"] += 1
+                opened_skills.update(skill_hits)
+            if READ_CMD_RE.search(cmd):
+                counts["read_cmds"] += 1
+                for target in _extract_read_targets(cmd):
+                    read_counter[target] += 1
+            if TEST_BUILD_RE.search(cmd):
+                counts["test_build_cmds"] += 1
+            if GIT_CMD_RE.search(cmd):
+                counts["git_cmds"] += 1
+
+    return in_tok, cached_tok, out_tok, usage_events, counts, read_counter, opened_skills
+
+
+def _build_telemetry(
+    counts: dict[str, int],
+    read_counter: Counter[str],
+    opened_skills: set[str],
+    leak_count: int,
+    fallback_opened: list[str] | None = None,
+) -> BehavioralTelemetry:
+    all_opened = sorted(opened_skills | set(fallback_opened or ()))
+    unique_reads = len(read_counter)
+    total_reads = sum(read_counter.values())
+    repeat_reads = total_reads - unique_reads
+    repeat_ratio = round(repeat_reads / total_reads, 4) if total_reads > 0 else 0.0
+    return BehavioralTelemetry(
+        cmd_count=counts["cmd_count"],
+        tool_call_count=counts["tool_call_count"],
+        file_change_count=counts["file_change_count"],
+        agent_message_count=counts["agent_message_count"],
+        read_cmds=counts["read_cmds"],
+        unique_files_read=unique_reads,
+        repeat_file_reads=repeat_reads,
+        repeat_read_ratio=repeat_ratio,
+        test_build_cmds=counts["test_build_cmds"],
+        git_cmds=counts["git_cmds"],
+        skill_read_cmds=counts["skill_read_cmds"],
+        cmd_output_chars=counts["cmd_output_chars"],
+        opened_skill_files=tuple(all_opened),
+        skill_activated=len(all_opened) > 0,
+        leak_count=leak_count,
+    )
+
+
+def _build_tokens(
+    in_tok: int,
+    cached_tok: int,
+    out_tok: int,
+    usage_events: int,
+    timed_out: bool,
+    expected_turns: int,
+) -> TokenUsage:
+    if timed_out or usage_events < expected_turns or usage_events == 0:
+        return TokenUsage.unknown(usage_events=usage_events)
+    uncached = max(0, in_tok - cached_tok)
+    return TokenUsage(
+        input_tokens=in_tok,
+        cached_input_tokens=cached_tok,
+        output_tokens=out_tok,
+        uncached_input_tokens=uncached,
+        is_known=True,
+        usage_events=usage_events,
+    )
+
+
+def parse_transcript_telemetry(
+    transcript_path: Path,
+    *,
+    timed_out: bool = False,
+    leak_count: int = 0,
+    fallback_opened: list[str] | None = None,
+) -> tuple[TokenUsage, BehavioralTelemetry]:
+    """Parse one single-turn transcript JSONL file."""
+    return aggregate_telemetry(
+        [transcript_path],
+        timed_out=timed_out,
+        leak_count=leak_count,
+        fallback_opened=fallback_opened,
+    )
+
+
+def aggregate_telemetry(
+    transcript_paths: list[Path],
+    *,
+    timed_out: bool = False,
+    leak_count: int = 0,
+    fallback_opened: list[str] | None = None,
+) -> tuple[TokenUsage, BehavioralTelemetry]:
+    """Aggregate telemetry across one or more sequential turn transcripts."""
+    total_in = total_cached = total_out = total_usage_events = 0
+    total_counts: dict[str, int] = {
+        "cmd_count": 0,
+        "tool_call_count": 0,
+        "file_change_count": 0,
+        "agent_message_count": 0,
+        "read_cmds": 0,
+        "test_build_cmds": 0,
+        "git_cmds": 0,
+        "skill_read_cmds": 0,
+        "cmd_output_chars": 0,
+    }
+    total_reads: Counter[str] = Counter()
+    total_opened: set[str] = set()
+
+    for path in transcript_paths:
+        in_t, c_t, o_t, u_ev, counts, reads, opened = _parse_single_transcript(path)
+        total_in += in_t
+        total_cached += c_t
+        total_out += o_t
+        total_usage_events += u_ev
+        for key, value in counts.items():
+            total_counts[key] += value
+        total_reads.update(reads)
+        total_opened.update(opened)
+
+    tokens = _build_tokens(
+        total_in,
+        total_cached,
+        total_out,
+        total_usage_events,
+        timed_out=timed_out,
+        expected_turns=max(1, len(transcript_paths)),
+    )
+    telemetry = _build_telemetry(
+        total_counts,
+        total_reads,
+        total_opened,
+        leak_count=leak_count,
+        fallback_opened=fallback_opened,
+    )
+    return tokens, telemetry

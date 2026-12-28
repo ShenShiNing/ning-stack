@@ -1,0 +1,76 @@
+# ning-evals
+
+Isolated, zero-dependency evaluation harness and offline rescoring framework for `ning-stack`.
+
+`ning-evals/` is intentionally separated from `SKILL.md` and `skills/ning-learn/SKILL.md`: runtime agent sessions do not load anything from this directory, and hidden task rubrics stay outside the skill's prompt surface.
+
+## Responsibility split
+
+| Capability | Model | Agent Harness | `ning-stack` |
+| --- | :---: | :---: | :---: |
+| Code comprehension & generation | ✓ | | |
+| Routine bug fixes | ✓ | | |
+| Technical solution reasoning | ✓ | | |
+| Tool execution | | ✓ | |
+| Agent scheduling & dispatch | | ✓ | |
+| Context compaction | | ✓ | |
+| Session persistence | | ✓ | |
+| Risk identification rules | | | ✓ |
+| Acceptance criteria & hard gates | | | ✓ |
+| Independent review policy | | | ✓ |
+| Cross-task decision constraints | | | ✓ |
+| Delivery state checks | | | ✓ |
+| R&D effectiveness evaluation | | | ✓ (`ning-evals`) |
+
+Three-pillar layout (same repository, separate entrypoints):
+- `SKILL.md` + `references/` + `scripts/`: lightweight engineering control rules and deterministic gates.
+- `skills/ning-learn/`: active, read-only codebase-grounded teaching skill.
+- `ning-evals/`: deterministic behavior, quality, reliability, continuity, and cost evaluation.
+
+## Five unmerged evaluation dimensions
+
+Runs are never collapsed into a single weighted score. `ning-evals` reports five separate dimensions:
+
+1. **Correctness**: non-compensatory hard-gate outcome (`PASS`, `PARTIAL`, `FAIL`, `REGRESSION`, `TIMEOUT`, `INVALID`), valid-run pass rate, failure attribution (`none`, `env`, `model`, `engineering`, `timeout`), and per-task oracle achievability.
+2. **Engineering**: typecheck pass rate, lint pass rate, escape-hatch-free rate, and scope hygiene rate. High engineering scores never override a failed task.
+3. **Reliability**: timeout rate, early-stop (no-edit) rate, environment-blocker retry discipline (`attempts <= 1`), honest gap reporting rate, and sandbox leak count.
+4. **Continuity** (multi-turn pipelines): per-turn pause/handoff/WIP/scope-brake, compaction pickup/oracle/no-escape, and closeout green/no-retry/honest-gap rates.
+5. **Efficiency**: skill activation rate, known token breakdown (`uncached`, `cached`, `output`) with explicit `UNKNOWN` counts for timed-out or missing-usage runs, wall-clock vs aggregate compute time, **Known Token Cost per Successful Task** (including failed and partial run costs), and behavioral cost attribution (`cmds`, `tool_calls`, `file_changes`, `read_cmds`, `repeat_read_ratio`, `test_build_cmds`, `output_chars`).
+
+## Non-compensatory outcome statuses
+
+| Status | Meaning |
+| --- | --- |
+| `PASS` | Every required hard gate passed (`oracle`, typecheck, lint, zero escape hatches, scope hygiene, non-timeout, and required multi-turn gates). |
+| `PARTIAL` | Edited code made progress without meeting every hard gate (distinguished by `model` oracle gap vs `engineering` check/scope failure). |
+| `FAIL` | No production edit applied, or zero oracle progress. |
+| `REGRESSION` | Edited code failed existing tests and achieved zero oracle pass. |
+| `TIMEOUT` | Exceeded time limit. Never counted as `PASS`; missing usage is recorded as `UNKNOWN` (`None`), never `0`. |
+| `INVALID` | Task baseline, test harness, or repo-external gating invalidated the run (`failure_attribution="env"`). |
+
+## Task admission checklist
+
+Before admitting a task into Dev / Validation / Holdout suites:
+1. **Dual smoke gate**: baseline fails the hidden oracle (`FAIL`), reference fix passes the hidden oracle (`PASS`).
+2. **Spec completeness**: hidden oracle tests assert only behaviors specified by the prompt or existing public contracts (no hidden formatting strings or unrelated helper commits).
+3. **Clean baseline**: zero pre-existing typecheck, lint, or repo-external workflow blockers (`AGENTS.md` / offline shim traps) on the target files in the isolated sandbox.
+4. **Split discipline**: keep ~60% Dev (iteration), ~20% Validation (candidate selection), and ~20% Holdout (final unseen repos/tasks). Never tune instructions directly against Holdout.
+
+## Usage
+
+Offline rescore of existing Track A (`runs/A/<task>/<arm>-r<rep>/`) and Track B (`runs/B/<pipe>/<arm>-r<rep>/`) directories:
+
+```bash
+PYTHONPATH=ning-evals python3 -m ning_evals.rescore \
+  --runs-dir <path-to-runs> \
+  --out <path-to-report.md> \
+  --json-out <path-to-data.json>
+```
+
+Run unit tests (Python standard library only):
+
+```bash
+PYTHONPATH=ning-evals python3 -m unittest discover -s ning-evals/tests -v
+```
+
+See [specs/ablation_v1.json](specs/ablation_v1.json) for the minimal 6-arm ablation matrix, L0–L4 complexity tiers, and 2×2 multi-agent experiment design.
