@@ -21,6 +21,11 @@ VIEW_FIELDS = "headRefOid,baseRefName,state,isDraft,autoMergeRequest,mergeable,r
 CHECK_FIELDS = "name,bucket,state"
 NO_CHECKS = ("no required checks reported", "no checks reported")
 POLICY_UNAVAILABLE = "Upgrade to GitHub Pro or make this repository public to enable this feature."
+QUEUED_ALLOWED_STATES = {
+    "pass": frozenset({"SUCCESS"}),
+    "pending": frozenset({"PENDING", "IN_PROGRESS", "QUEUED", "EXPECTED", "WAITING", "REQUESTED"}),
+    "skipping": frozenset({"SKIPPED", "NEUTRAL"}),
+}
 
 
 class GateError(Exception):
@@ -66,6 +71,9 @@ def snapshot(repo: str, pr: str) -> dict:
         raise GateError("pr view: missing state or isDraft")
     if "autoMergeRequest" not in data:
         raise GateError("pr view: missing autoMergeRequest")
+    auto_merge = data["autoMergeRequest"]
+    if auto_merge is not None and (not isinstance(auto_merge, dict) or not auto_merge):
+        raise GateError("pr view: missing or invalid autoMergeRequest")
     if data.get("mergeable") not in ("MERGEABLE", "CONFLICTING", "UNKNOWN"):
         raise GateError("pr view: missing or invalid mergeable")
     if "reviewDecision" not in data or data["reviewDecision"] not in (
@@ -144,6 +152,10 @@ def collect_checks(repo: str, pr: str, only_required: bool) -> list[dict]:
         rows = parse_json(result, "pr checks")
         if not isinstance(rows, list):
             raise GateError("pr checks: expected a list")
+        if result.returncode in (1, 8) and not rows:
+            if result.returncode == 1 and any(text in result.stderr for text in NO_CHECKS):
+                return []
+            raise GateError(f"pr checks exited {result.returncode} with empty results: {result.stderr.strip()}")
         return rows
     if result.returncode == 1 and any(text in result.stderr for text in NO_CHECKS):
         return []
@@ -155,12 +167,14 @@ def failing(rows: list[dict], label: str, *, allow_incomplete: bool = False) -> 
     for entry in rows:
         name = entry.get("name") if isinstance(entry, dict) else None
         bucket = entry.get("bucket") if isinstance(entry, dict) else None
-        if not isinstance(name, str) or not isinstance(bucket, str) or not isinstance(entry.get("state"), str):
+        state = entry.get("state") if isinstance(entry, dict) else None
+        if not isinstance(name, str) or not name or not isinstance(bucket, str) or not isinstance(state, str):
             problems.append(f"{label} check has missing fields: {entry!r}")
         elif allow_incomplete:
-            if bucket in ("fail", "cancel"):
-                problems.append(f"{label} check {name} is {bucket}")
-        elif bucket != "pass" or entry["state"] != "SUCCESS":
+            allowed_states = QUEUED_ALLOWED_STATES.get(bucket)
+            if allowed_states is None or state not in allowed_states:
+                problems.append(f"{label} check {name} is {bucket} ({state})")
+        elif bucket != "pass" or state != "SUCCESS":
             problems.append(f"{label} check {name} is {bucket}")
     return problems
 

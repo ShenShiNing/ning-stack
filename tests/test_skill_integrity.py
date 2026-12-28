@@ -79,6 +79,52 @@ def parse_frontmatter(path: Path) -> dict[str, str]:
     return fields
 
 
+def strip_yaml_comment(line: str) -> str:
+    quote = None
+    escaped = False
+    for index, ch in enumerate(line):
+        if escaped:
+            escaped = False
+            continue
+        if quote == '"' and ch == "\\":
+            escaped = True
+        elif quote is not None:
+            if ch == quote:
+                quote = None
+        elif ch in ('"', "'"):
+            quote = ch
+        elif ch == "#":
+            return line[:index]
+    return line
+
+
+def parse_openai_interface(path: Path) -> dict[str, str]:
+    in_interface = False
+    interface_indent = None
+    fields: dict[str, str] = {}
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        line = strip_yaml_comment(raw_line).rstrip()
+        if not line.strip():
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+        stripped = line.lstrip(" ")
+        if indent == 0:
+            in_interface = stripped == "interface:"
+            interface_indent = None
+            continue
+        if not in_interface:
+            continue
+        if interface_indent is None:
+            interface_indent = indent
+        if indent != interface_indent or ":" not in stripped:
+            continue
+        key, value = stripped.split(":", 1)
+        fields[key.strip()] = value.strip().strip('"').strip("'")
+    if not fields:
+        raise AssertionError(f"{path.relative_to(ROOT)} is missing interface metadata")
+    return fields
+
+
 class SkillIntegrity(unittest.TestCase):
     def test_relative_markdown_links_and_anchors_resolve(self):
         broken = []
@@ -119,8 +165,10 @@ class SkillIntegrity(unittest.TestCase):
                 self.assertEqual(fm.get("name"), name)
                 self.assertTrue(fm.get("description"), f"{skill_md} needs a non-empty description")
                 self.assertTrue(meta_yaml.exists(), f"missing {meta_yaml}")
-                meta_text = meta_yaml.read_text(encoding="utf-8")
-                self.assertIn(f'display_name: "{name}"', meta_text)
+                interface = parse_openai_interface(meta_yaml)
+                self.assertEqual(interface.get("display_name"), name)
+                self.assertTrue(interface.get("short_description"), f"{meta_yaml} needs a non-empty short_description")
+                self.assertTrue(interface.get("default_prompt"), f"{meta_yaml} needs a non-empty default_prompt")
 
     def test_active_docs_have_no_stale_references(self):
         stale = []

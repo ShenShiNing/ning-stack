@@ -302,12 +302,29 @@ class Gate(unittest.TestCase):
                 self.fails([views[0], required([row("build")]), views[1]],
                            "train:queue", "--require-label", "train:queue")
 
-    def test_queued_finish_allows_unreported_pending_or_skipped_policy_checks(self):
+    def test_missing_or_invalid_auto_merge_request_fails_closed(self):
+        for finish in ("ready", "queued"):
+            for invalid in ("missing", False, True, {}, [], "on", 1):
+                with self.subTest(finish=finish, invalid=invalid):
+                    answer = view()
+                    body = json.loads(answer["stdout"])
+                    if invalid == "missing":
+                        del body["autoMergeRequest"]
+                    else:
+                        body["autoMergeRequest"] = invalid
+                    answer["stdout"] = json.dumps(body)
+                    self.fails([answer, required([row("build")]), view()],
+                               "autoMergeRequest", finish=finish)
+
+    def test_queued_finish_allows_recognized_incomplete_and_pass_states(self):
         queued = view(labels=["train:queue"])
         for rows, code in [
             ([], 0),
+            ([row("build", "pass", "SUCCESS")], 0),
             ([row("build", "pending", "IN_PROGRESS")], 8),
+            ([row("build", "pending", "QUEUED")], 8),
             ([row("build", "skipping", "SKIPPED")], 0),
+            ([row("build", "skipping", "NEUTRAL")], 0),
         ]:
             with self.subTest(rows=rows):
                 result, _ = self.gate(
@@ -319,6 +336,36 @@ class Gate(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertIn("queue enrollment", result.stdout)
                 self.assertIn("required labels", result.stdout)
+
+    def test_queued_finish_rejects_unknown_or_contradictory_check_states(self):
+        queued = view(labels=["train:queue"])
+        for entry, code in [
+            (row("build", "unknown", "FAILURE"), 1),
+            (row("build", "pending", "FAILURE"), 1),
+            (row("build", "pass", "FAILURE"), 1),
+            (row("build", "skipping", "ERROR"), 1),
+            (row("", "pass", "SUCCESS"), 0),
+        ]:
+            with self.subTest(entry=entry):
+                self.fails([queued, required([entry], code), queued],
+                           "check", "--require-label", "train:queue", finish="queued")
+
+    def test_nonzero_exit_with_empty_json_array_fails_closed(self):
+        queued = view(labels=["train:queue"])
+        for code in (1, 8):
+            empty = {"match": "--required", "code": code, "stdout": "[]", "stderr": "unexpected failure"}
+            for finish, views, extra in [
+                ("queued", [queued, queued], ("--require-label", "train:queue")),
+                ("ready", [view(), view()], ("--allow-no-checks",)),
+                ("merged", [view(), view()], ("--allow-no-checks",)),
+            ]:
+                with self.subTest(code=code, finish=finish):
+                    self.fails([views[0], empty, views[1]], f"exited {code} with empty results",
+                               *extra, finish=finish)
+        no_req_json = {"match": "--required", "code": 1, "stdout": "[]",
+                       "stderr": "no required checks reported on the 'feature' branch\n"}
+        self.passes([queued, no_req_json, queued], "--require-label", "train:queue", finish="queued")
+        self.passes([view(), no_req_json, view()], "--allow-no-checks", finish="ready")
 
     def test_queued_finish_accepts_auto_merge_without_label(self):
         on = {"enabledBy": {"login": "x"}}

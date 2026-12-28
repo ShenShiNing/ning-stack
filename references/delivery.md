@@ -39,11 +39,11 @@ Run the framed proof. Stop when acceptance and relevant risks are covered. Keep 
 
 Commit coherent changes. For `local`, apply the review policy below to the local committed diff, fix real findings, and report without pushing or requiring remote CI.
 
-Otherwise check for an existing PR, push, and open one ready PR. When project rules land through a Merge Train or queue, follow the project's publication order (for example, draft PR → attach queue label → mark ready, or the project's land command) to avoid redundant CI. Follow the project's title/body convention: problem, change, evidence, model and harness; carry any framed recovery guidance into the body and scan for private details. Follow the project's PR registration requirements.
+Otherwise check for an existing PR, push, and open one PR (ready for `ready`/`merged`, or draft when deferring CI ahead of an automatic queue) so review runs first. Enroll in a Merge Train or Merge Queue (for example, attaching the queue label and marking ready, or running the project's land command) only for an authorized `queued` finish after required review and any [sensitive-surface gate](../SKILL.md#shared-decisions) per-slice approval pass. Follow the project's title/body convention: problem, change, evidence, model and harness; carry any framed recovery guidance into the body and scan for private details. Follow the project's PR registration requirements.
 
 ## Stage 4: Review and CI together
 
-Apply [Review](methods/review.md), Scope: deterministic checks and escape-hatch audit first, then risk-tiered independent review. When review is required, launch one fresh reviewer against the pushed head while CI runs on that same head. For `queued` repositories whose queue merges automatically, complete required review before enqueuing. That method defines the brief, severity, and round budget. A stricter project ordering governs when present.
+Apply [Review](methods/review.md), Scope: deterministic checks and escape-hatch audit first, then risk-tiered independent review. When review is required, launch one fresh reviewer against the pushed head while CI runs on that same head. For `queued` repositories whose queue merges automatically, complete required review and any sensitive-surface approval before enrolling the PR in the queue. That method defines the brief, severity, and round budget. A stricter project ordering governs when present.
 
 ## Stage 5: Fix loop
 
@@ -56,7 +56,7 @@ Batch fixes into one push per round. Distinguish product failures from infrastru
 Fetch and evaluate the latest head:
 
 1. Proof and any required independent review cover its behavior; no unresolved blocker, should, or human request for changes remains. Check required GitHub approvals separately from the agent verdict.
-2. Required checks pass on this head. Local proof cannot replace a required remote check, and a `fast_only` or path-gated green aggregate check does not establish full-suite verification for higher-risk changes.
+2. For `ready` and `merged`, required checks pass on this head (and a `fast_only` or path-gated green aggregate check does not establish full-suite verification for higher-risk changes). For `queued`, no reported required check has failed or been cancelled and any project-required pre-queue checks pass while the queue runs full verification on its candidate ref. Local proof never replaces a required remote check.
 3. No merge conflict. Inspect base changes affecting this patch or its dependencies, contracts, and shared resources, even without conflicts. Rebase for an interaction, conflict, or project requirement; then renew affected proof and review. See Evidence, Reuse.
 
 For a GitHub PR, run `scripts/gate.py --repo OWNER/REPO --pr NUMBER --head REVIEWED_SHA --finish ready|queued|merged` from the skill directory before finishing. Pass `--require-label NAME` for label-driven queues (required for `queued` when auto-merge is off) and `--require-check NAME` when project checks supplement server policy; see the [README](../README.md#validate). A pass covers only the helper's observable conditions, not review acceptance, check scope, or authorization.

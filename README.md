@@ -59,7 +59,7 @@ Small changes use an inline frame and existing check output. Separate specs and 
 | Input | Flow | Outcome and next step |
 | --- | --- | --- |
 | A new capability or an unsettled requirement | Design | Agree acceptance and constraints; hand an inline brief, spec, or vertical tickets to Delivery. |
-| An agreed feature, fix, or refactor | Delivery | Prove, review, and finish locally, ready, or merged. Record maintenance and learning findings without expanding the task. |
+| An agreed feature, fix, or refactor | Delivery | Prove, review, and finish locally, ready, queued, or merged. Record maintenance and improvement findings without expanding the task. |
 | Debt measured against current project standards | Cleanup | Keep, remove, rewrite, or encode with evidence; ship changes through Delivery. A disputed architectural premise goes to Optimization. |
 | Architectural friction or a changed premise | Optimization | Keep the current choice or recommend a logical/physical restructure; an approved candidate goes through Design and Delivery. |
 
@@ -73,6 +73,7 @@ The repository root is the `ning-stack` skill directory; `skills/ning-learn` is 
 git clone https://github.com/ShenShiNing/ning-stack ~/.agents/skills/ning-stack
 
 # Codex (link both skills from the single clone)
+mkdir -p "${CODEX_HOME:-$HOME/.codex}/skills"
 ln -sfn ~/.agents/skills/ning-stack "${CODEX_HOME:-$HOME/.codex}/skills/ning-stack"
 ln -sfn ~/.agents/skills/ning-stack/skills/ning-learn "${CODEX_HOME:-$HOME/.codex}/skills/ning-learn"
 
