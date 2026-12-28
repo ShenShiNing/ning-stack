@@ -169,7 +169,7 @@ def _split_md_blocks(unfenced: str) -> list[str]:
                 blockquote_depth = depth
                 current.append(line)
                 continue
-            if blockquote_depth != depth:
+            if depth > blockquote_depth:
                 flush()
                 blockquote_depth = depth
             current.append(line)

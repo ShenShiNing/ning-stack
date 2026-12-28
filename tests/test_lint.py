@@ -255,6 +255,9 @@ class StructuralLintTest(unittest.TestCase):
         lazy_cont = "> Example: `see\n[Review](references/methods/review.md)`\n"
         self.assertEqual(lint.extract_links(lazy_cont), ([], []))
 
+        decreasing_lazy = "> > Example: `see\n> [Review](references/methods/review.md)`\n"
+        self.assertEqual(lint.extract_links(decreasing_lazy), ([], []))
+
         nested_bq = (
             "> literal `\n"
             "> > [Review](references/flows/missing.md)\n"
