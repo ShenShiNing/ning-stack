@@ -23,7 +23,7 @@ NO_CHECKS = ("no required checks reported", "no checks reported")
 POLICY_UNAVAILABLE = "Upgrade to GitHub Pro or make this repository public to enable this feature."
 QUEUED_ALLOWED_STATES = {
     "pass": frozenset({"SUCCESS"}),
-    "pending": frozenset({"PENDING", "IN_PROGRESS", "QUEUED", "EXPECTED", "WAITING", "REQUESTED"}),
+    "pending": frozenset({"PENDING", "IN_PROGRESS", "QUEUED", "EXPECTED", "WAITING", "REQUESTED", "STALE"}),
     "skipping": frozenset({"SKIPPED", "NEUTRAL"}),
 }
 

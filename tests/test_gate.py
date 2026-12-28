@@ -323,6 +323,7 @@ class Gate(unittest.TestCase):
             ([row("build", "pass", "SUCCESS")], 0),
             ([row("build", "pending", "IN_PROGRESS")], 8),
             ([row("build", "pending", "QUEUED")], 8),
+            ([row("build", "pending", "STALE")], 8),
             ([row("build", "skipping", "SKIPPED")], 0),
             ([row("build", "skipping", "NEUTRAL")], 0),
         ]:
