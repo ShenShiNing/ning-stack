@@ -16,6 +16,26 @@ TAG_RE = re.compile(r"<[^>]+>")
 NON_SLUG_RE = re.compile(r"[^\w\s-]", re.UNICODE)
 FRONTMATTER_RE = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 REF_DEF_RE = re.compile(r"^[ ]{0,3}\[([^\]]+)\]:[ \t]*(.*?)\s*$")
+ATX_HEADING_RE = re.compile(r"^[ ]{0,3}#{1,6}(?:\s|$)")
+THEMATIC_BREAK_RE = re.compile(r"^[ ]{0,3}(?:[-*_][ \t]*){3,}$")
+PIPE_TABLE_ROW_RE = re.compile(r"^[ ]{0,3}\|")
+LIST_ITEM_RE = re.compile(r"^[ ]{0,3}(?:[-+*]|\d+[.)])\s+")
+BLOCKQUOTE_RE = re.compile(r"^[ ]{0,3}>")
+DOUBLE_QUOTE_ESCAPES = {
+    '"': '"',
+    "\\": "\\",
+    "/": "/",
+    "0": "\0",
+    "a": "\a",
+    "b": "\b",
+    "t": "\t",
+    "n": "\n",
+    "v": "\v",
+    "f": "\f",
+    "r": "\r",
+    "e": "\x1b",
+    " ": " ",
+}
 INLINE_LINK_RE = re.compile(r"(?<!!)\[[^\]]*\]\(([^)]*)\)")
 FULL_REF_LINK_RE = re.compile(r"(?<!!)\[[^\]]+\]\[([^\]]+)\]")
 COLLAPSED_REF_LINK_RE = re.compile(r"(?<!!)\[([^\]]+)\]\[\]")
@@ -95,13 +115,44 @@ def strip_inline_code(text: str) -> str:
             out.append(text[i:tick_end])
             i = tick_end
         else:
-            out.append("_")
+            out.append("\x00")
             i = close + tick_len
     return "".join(out)
 
 
+def _split_md_blocks(unfenced: str) -> list[str]:
+    blocks: list[str] = []
+    current: list[str] = []
+
+    def flush() -> None:
+        if current:
+            blocks.append("\n".join(current))
+            current.clear()
+
+    for line in unfenced.splitlines():
+        if not line.strip():
+            flush()
+            continue
+        if (
+            REF_DEF_RE.match(line)
+            or ATX_HEADING_RE.match(line)
+            or THEMATIC_BREAK_RE.match(line)
+            or PIPE_TABLE_ROW_RE.match(line)
+        ):
+            flush()
+            blocks.append(line)
+            continue
+        if LIST_ITEM_RE.match(line) or BLOCKQUOTE_RE.match(line):
+            flush()
+            current.append(line)
+            continue
+        current.append(line)
+    flush()
+    return blocks
+
+
 def strip_code(text: str) -> str:
-    return "\n\n".join(strip_inline_code(block) for block in strip_fences(text).split("\n\n"))
+    return "\n\n".join(strip_inline_code(block) for block in _split_md_blocks(strip_fences(text)))
 
 
 def _normalize_ref_label(label: str) -> str:
@@ -120,17 +171,17 @@ def _extract_dest_token(raw: str) -> str:
 
 
 def extract_links(text: str) -> tuple[list[tuple[str, str]], list[str]]:
-    stripped = strip_code(text)
     defs: dict[str, str] = {}
-    body_lines: list[str] = []
-    for line in stripped.splitlines():
-        m = REF_DEF_RE.match(line)
-        if m:
-            defs[_normalize_ref_label(m.group(1))] = m.group(2)
-            continue
-        body_lines.append(line)
+    body_blocks: list[str] = []
+    for block in _split_md_blocks(strip_fences(text)):
+        if "\n" not in block:
+            m = REF_DEF_RE.match(block)
+            if m:
+                defs.setdefault(_normalize_ref_label(m.group(1)), m.group(2))
+                continue
+        body_blocks.append(strip_inline_code(block))
 
-    body = "\n".join(body_lines)
+    body = "\n\n".join(body_blocks)
     targets: list[tuple[str, str]] = []
     issues: list[str] = []
 
@@ -250,7 +301,9 @@ def _parse_yaml_scalar(raw_value: str) -> tuple[str | None, str | None]:
         while idx < len(val):
             ch = val[idx]
             if escaped:
-                chars.append(ch)
+                if ch not in DOUBLE_QUOTE_ESCAPES:
+                    return None, f"unsupported escape \\{ch} in double-quoted string"
+                chars.append(DOUBLE_QUOTE_ESCAPES[ch])
                 escaped = False
                 idx += 1
                 continue
@@ -275,8 +328,8 @@ def _parse_yaml_scalar(raw_value: str) -> tuple[str | None, str | None]:
         trailing = val[end_idx + 1 :].strip()
         if trailing:
             return None, f"unexpected trailing text after quoted string {val!r}"
-        inner = "".join(chars).strip()
-        if not inner:
+        inner = "".join(chars)
+        if not inner.strip():
             return None, "empty quoted string"
         return inner, None
     if val[0] in ("[", "{", "|", ">"):

@@ -178,6 +178,35 @@ class StructuralLintTest(unittest.TestCase):
             errors = lint.lint_repo(root)
             self.assertTrue(any("reachability:" in e and "review.md" in e for e in errors), errors)
 
+    def test_list_item_backticks_do_not_swallow_intervening_link(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            build_valid_repo(root)
+            write(
+                root / "SKILL.md",
+                "---\n"
+                "name: ning-stack\n"
+                "description: Root skill.\n"
+                "---\n\n"
+                "# ning-stack\n\n"
+                "- [Delivery](references/flows/delivery.md)\n"
+                "- literal `\n"
+                "- [Review](references/methods/review.md)\n"
+                "- literal `\n"
+                "- [ning-learn](skills/ning-learn/SKILL.md)\n",
+            )
+            self.assertEqual(lint.lint_repo(root), [])
+
+    def test_reference_label_identity_does_not_collide_with_code_span(self):
+        text = (
+            "[_][]\n\n"
+            "[_]: references/flows/delivery.md\n"
+            "[`Review`]: references/flows/missing.md\n"
+        )
+        targets, issues = lint.extract_links(text)
+        self.assertEqual(issues, [])
+        self.assertEqual([tok for _raw, tok in targets], ["references/flows/delivery.md"])
+
     def test_rejects_commented_or_missing_metadata_and_name_mismatch(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -257,6 +286,32 @@ class StructuralLintTest(unittest.TestCase):
                 "- [ning-learn](skills/ning-learn/SKILL.md)\n",
             )
             self.assertEqual(lint.lint_repo(root), [])
+
+    def test_preserves_or_rejects_double_quoted_yaml_escapes(self):
+        val, err = lint._parse_yaml_scalar(r'"\ning-stack"')
+        self.assertEqual((val, err), ("\ning-stack", None))
+        self.assertNotEqual(val, "ning-stack")
+
+        bad_val, bad_err = lint._parse_yaml_scalar(r'"\qbad"')
+        self.assertIsNone(bad_val)
+        self.assertIn("unsupported escape", bad_err or "")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            build_valid_repo(root)
+            write(
+                root / "SKILL.md",
+                "---\n"
+                'name: "\\ning-stack"\n'
+                "description: Root skill.\n"
+                "---\n\n"
+                "# ning-stack\n\n"
+                "- [Delivery](references/flows/delivery.md)\n"
+                "- [Review](references/methods/review.md)\n"
+                "- [ning-learn](skills/ning-learn/SKILL.md)\n",
+            )
+            errors = lint.lint_repo(root)
+            self.assertTrue(any("frontmatter name" in e for e in errors), errors)
 
     def test_rejects_missing_required_companion_skill(self):
         with tempfile.TemporaryDirectory() as tmp:
