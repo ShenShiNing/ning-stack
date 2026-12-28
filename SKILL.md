@@ -1,6 +1,6 @@
 ---
 name: ning-stack
-description: Compose engineering methods for investigation, design, delivery, review, verification, cleanup, architecture, handoffs, workflow improvement, and codebase-grounded learning.
+description: High-stakes engineering orchestration for PR/worktree/merge-queue delivery, R2 changes (auth, migrations, concurrency, persistence, shared contracts), multi-session handoffs, architecture/design, review, cleanup, workflow improvement, and codebase-grounded learning. Skip for routine bounded R0/R1 local edits already governed by project lint, types, and tests.
 ---
 
 # ning-stack
@@ -21,9 +21,9 @@ Read a method directly for a focused request; load a flow only when its lifecycl
 
 | Request | Read |
 | --- | --- |
-| Explain or investigate a question | [Investigation](references/methods/investigation.md); read-only |
+| Read-only codebase/history explanation, or diagnosing a bug after 2 failed attempts | [Investigation](references/methods/investigation.md); read-only unless diagnosing an authorized fix |
 | Review a diff or contested decision | [Review](references/methods/review.md); read-only |
-| Assess tests, blast radius, measurement, or proof | [Evidence](references/methods/evidence.md) |
+| Assess R2 blast radius, benchmark claims, evidence reuse, or build a verification harness | [Evidence](references/methods/evidence.md) |
 | Prototype an unsettled behavior or interface | [Design, Prototype](references/flows/design.md#prototype) |
 | Decide a new capability's behavior | [Design](references/flows/design.md) |
 | Publish/ship a PR, manage branches/worktrees, or coordinate R2 delivery | [Delivery](references/flows/delivery.md) |
@@ -33,7 +33,10 @@ Read a method directly for a focused request; load a flow only when its lifecycl
 | Learn an unfamiliar mechanism from this repo's real code | [ning-learn](skills/ning-learn/SKILL.md); read-only teaching |
 | Stop repeated rule violations, prune prose, or encode recurring fixes | [Improvement](references/methods/improvement.md) |
 
-**Bounded local fast path:** for a bounded local **R0/R1** fix or change (no PR/branch/worktree lifecycle, merge queue, cross-slice coordination, or R2 impact such as shared contracts, auth/RBAC, migrations, concurrency, or persistence semantics), stay in `SKILL.md` without loading `references/flows/delivery.md`. Rely on the project's naming, types, lint, and tests; obey `## Shared decisions`; commit locally and apply required local review when requested or required by project rules; and report observed output and open gaps. Escalate unknown or growing impact, PR publishing, worktrees/branches, CI/merge gates, or R2/release/data/access-control work to [Delivery](references/flows/delivery.md).
+**Bounded local fast path:** for a bounded local **R0/R1** fix or change (no PR/branch/worktree lifecycle, merge queue, cross-slice coordination, or R2 impact such as shared contracts, auth/RBAC, migrations, concurrency, or persistence semantics), skip this skill or stay in `SKILL.md` without loading `references/flows/delivery.md`, `references/methods/investigation.md`, or `references/methods/evidence.md`. Rely on the project's naming, types, lint, and tests; obey `## Shared decisions`; commit locally and apply required local review when requested or required by project rules; and report observed output and open gaps. Escalate unknown or growing impact, PR publishing, worktrees/branches, CI/merge gates, or R2/release/data/access-control work to [Delivery](references/flows/delivery.md).
+
+- **Anti-early-stop:** once the root cause of an authorized local fix is confirmed, apply the smallest edit and verify instead of stopping with a next-step plan.
+- **Verification stop condition:** once targeted tests, types, and lint pass on the final diff, stop without redundant re-runs or unrelated git archaeology.
 
 Design produces the brief delivery consumes. Cleanup and optimization ship through delivery.
 

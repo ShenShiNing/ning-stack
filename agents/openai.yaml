@@ -1,4 +1,4 @@
 interface:
   display_name: "ning-stack"
-  short_description: "Engineering methods from Matt, pstack and tstack"
-  default_prompt: "Use $ning-stack to choose the engineering methods or workflow this task needs."
+  short_description: "High-stakes delivery, handoffs, design, review, and ning-learn"
+  default_prompt: "Use $ning-stack for PR/worktree delivery, R2 changes, multi-session handoffs, architecture/design, review, cleanup, or workflow improvement (skip for routine local R0/R1 edits)."
