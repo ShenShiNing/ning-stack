@@ -11,13 +11,20 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 FENCE_RE = re.compile(r"^(```+|~~~+)")
-LINK_RE = re.compile(r"(?<!!)\[[^\]]+\]\(([^)]+)\)")
 HEADING_RE = re.compile(r"^#{1,6}\s+(.*?)\s*$")
 TAG_RE = re.compile(r"<[^>]+>")
 NON_SLUG_RE = re.compile(r"[^\w\s-]", re.UNICODE)
 FRONTMATTER_RE = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
+REF_DEF_RE = re.compile(r"^[ ]{0,3}\[([^\]]+)\]:[ \t]*(.*?)\s*$")
+INLINE_LINK_RE = re.compile(r"(?<!!)\[[^\]]*\]\(([^)]*)\)")
+FULL_REF_LINK_RE = re.compile(r"(?<!!)\[[^\]]+\]\[([^\]]+)\]")
+COLLAPSED_REF_LINK_RE = re.compile(r"(?<!!)\[([^\]]+)\]\[\]")
+SHORTCUT_REF_LINK_RE = re.compile(r"(?<!!)(?<!\])\[([^\]]+)\](?![(\[:])")
+NUMBER_RE = re.compile(r"^[+-]?\d+(?:\.\d+)?$")
+RETIRED_STAGE_RE = re.compile(r"\bStage\s+[0-7]\b")
 
 ALLOWED_REFERENCE_DIRS = ("flows", "methods")
+REQUIRED_COMPANION_SKILLS = ("ning-learn",)
 LINE_BUDGETS = {
     "root_skill": 60,
     "companion_skill": 65,
@@ -55,6 +62,120 @@ def strip_fences(text: str) -> str:
         if fence is None:
             lines.append(line)
     return "\n".join(lines)
+
+
+def strip_inline_code(line: str) -> str:
+    out: list[str] = []
+    i = 0
+    n = len(line)
+    while i < n:
+        if line[i] != "`":
+            out.append(line[i])
+            i += 1
+            continue
+        tick_end = i
+        while tick_end < n and line[tick_end] == "`":
+            tick_end += 1
+        tick_len = tick_end - i
+        close = line.find("`" * tick_len, tick_end)
+        while close != -1:
+            after = close + tick_len
+            if after < n and line[after] == "`":
+                next_pos = after
+                while next_pos < n and line[next_pos] == "`":
+                    next_pos += 1
+                close = line.find("`" * tick_len, next_pos)
+                continue
+            break
+        if close == -1:
+            out.append(line[i:tick_end])
+            i = tick_end
+        else:
+            i = close + tick_len
+    return "".join(out)
+
+
+def strip_code(text: str) -> str:
+    return "\n".join(strip_inline_code(line) for line in strip_fences(text).splitlines())
+
+
+def _normalize_ref_label(label: str) -> str:
+    return re.sub(r"\s+", " ", label.strip()).lower()
+
+
+def _extract_dest_token(raw: str) -> str:
+    stripped = raw.strip()
+    if not stripped:
+        return ""
+    if stripped.startswith("<"):
+        end = stripped.find(">")
+        if end != -1:
+            return stripped[1:end].strip()
+    return stripped.split()[0]
+
+
+def extract_links(text: str) -> tuple[list[tuple[str, str]], list[str]]:
+    unfenced = strip_fences(text)
+    defs: dict[str, str] = {}
+    body_lines: list[str] = []
+    for line in unfenced.splitlines():
+        m = REF_DEF_RE.match(line)
+        if m:
+            defs[_normalize_ref_label(m.group(1))] = m.group(2)
+            continue
+        body_lines.append(strip_inline_code(line))
+
+    body = "\n".join(body_lines)
+    targets: list[tuple[str, str]] = []
+    issues: list[str] = []
+
+    for match in INLINE_LINK_RE.finditer(body):
+        raw = match.group(1)
+        token = _extract_dest_token(raw)
+        if not token:
+            issues.append(f"empty link target ({raw!r})")
+        else:
+            targets.append((raw, token))
+
+    for match in FULL_REF_LINK_RE.finditer(body):
+        label = match.group(1)
+        norm = _normalize_ref_label(label)
+        if norm not in defs:
+            issues.append(f"undefined reference link [{label}]")
+            continue
+        raw = defs[norm]
+        token = _extract_dest_token(raw)
+        if not token:
+            issues.append(f"empty reference definition [{label}]")
+        else:
+            targets.append((raw, token))
+
+    for match in COLLAPSED_REF_LINK_RE.finditer(body):
+        label = match.group(1)
+        norm = _normalize_ref_label(label)
+        if norm not in defs:
+            issues.append(f"undefined reference link [{label}]")
+            continue
+        raw = defs[norm]
+        token = _extract_dest_token(raw)
+        if not token:
+            issues.append(f"empty reference definition [{label}]")
+        else:
+            targets.append((raw, token))
+
+    for match in SHORTCUT_REF_LINK_RE.finditer(body):
+        label = match.group(1)
+        norm = _normalize_ref_label(label)
+        if norm not in defs:
+            continue
+        raw = defs[norm]
+        token = _extract_dest_token(raw)
+        if not token:
+            issues.append(f"empty reference definition [{label}]")
+        else:
+            targets.append((raw, token))
+
+    return targets, issues
 
 
 def slugify_heading(heading: str) -> str:
@@ -96,19 +217,75 @@ def strip_yaml_comment(line: str) -> str:
     return line
 
 
-def parse_frontmatter(path: Path) -> tuple[dict[str, str] | None, str | None]:
+def _parse_yaml_scalar(raw_value: str) -> tuple[str | None, str | None]:
+    val = strip_yaml_comment(raw_value).strip()
+    if not val:
+        return None, "empty value"
+    if val[0] in ('"', "'"):
+        quote = val[0]
+        escaped = False
+        end_idx = None
+        for idx in range(1, len(val)):
+            ch = val[idx]
+            if escaped:
+                escaped = False
+                continue
+            if quote == '"' and ch == "\\":
+                escaped = True
+            elif ch == quote:
+                end_idx = idx
+                break
+        if end_idx is None:
+            return None, f"unterminated quoted string {val!r}"
+        trailing = val[end_idx + 1 :].strip()
+        if trailing:
+            return None, f"unexpected trailing text after quoted string {val!r}"
+        inner = val[1:end_idx].strip()
+        if not inner:
+            return None, "empty quoted string"
+        return inner, None
+    if val[0] in ("[", "{", "|", ">"):
+        return None, f"non-string YAML value {val!r}"
+    if val.lower() in ("null", "~", "true", "false"):
+        return None, f"non-string YAML literal {val!r}"
+    if NUMBER_RE.match(val):
+        return None, f"non-string YAML number {val!r}"
+    return val, None
+
+
+def parse_frontmatter(path: Path) -> tuple[dict[str, str] | None, list[str]]:
     text = path.read_text(encoding="utf-8")
     match = FRONTMATTER_RE.match(text)
     if not match:
-        return None, "missing YAML frontmatter"
+        return None, ["missing YAML frontmatter"]
     fields: dict[str, str] = {}
+    seen_keys: set[str] = set()
+    errors: list[str] = []
     for raw_line in match.group(1).splitlines():
-        line = strip_yaml_comment(raw_line).strip()
-        if not line or ":" not in line:
+        uncommented = strip_yaml_comment(raw_line)
+        if not uncommented.strip():
             continue
-        key, value = line.split(":", 1)
-        fields[key.strip()] = value.strip().strip('"').strip("'").strip()
-    return fields, None
+        if len(uncommented) - len(uncommented.lstrip(" \t")) > 0:
+            errors.append(f"unsupported nested frontmatter line {raw_line.strip()!r}")
+            continue
+        if ":" not in uncommented:
+            errors.append(f"invalid frontmatter line {raw_line.strip()!r}")
+            continue
+        key, raw_value = uncommented.split(":", 1)
+        key = key.strip()
+        if not key:
+            errors.append(f"empty frontmatter key in {raw_line.strip()!r}")
+            continue
+        if key in seen_keys:
+            errors.append(f"duplicate frontmatter key {key!r}")
+            continue
+        seen_keys.add(key)
+        parsed, err = _parse_yaml_scalar(raw_value)
+        if err or parsed is None:
+            errors.append(f"frontmatter key {key!r} has invalid value ({err})")
+            continue
+        fields[key] = parsed
+    return fields, errors
 
 
 def parse_openai_interface(path: Path) -> tuple[dict[str, str] | None, str | None]:
@@ -167,18 +344,20 @@ def active_files(root: Path) -> list[Path]:
 def tracked_text_files(root: Path) -> list[Path]:
     if (root / ".git").exists():
         res = subprocess.run(
-            ["git", "-C", str(root), "ls-files"],
+            ["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
             capture_output=True,
             text=True,
             check=False,
         )
         if res.returncode == 0:
             files = []
-            for rel in res.stdout.splitlines():
+            for rel in res.stdout.split("\0"):
+                if not rel:
+                    continue
                 p = root / rel
                 if p.is_file() and p.suffix in TEXT_SUFFIXES:
                     files.append(p)
-            return sorted(files)
+            return sorted(set(files))
     files = []
     for p in root.rglob("*"):
         if not p.is_file() or p.suffix not in TEXT_SUFFIXES:
@@ -188,6 +367,19 @@ def tracked_text_files(root: Path) -> list[Path]:
             continue
         files.append(p)
     return sorted(files)
+
+
+def _companion_skill_entries(root: Path) -> list[tuple[Path, Path, str]]:
+    by_name: dict[str, tuple[Path, Path, str]] = {}
+    for name in REQUIRED_COMPANION_SKILLS:
+        skill_dir = root / "skills" / name
+        by_name[name] = (skill_dir / "SKILL.md", skill_dir / "agents" / "openai.yaml", name)
+    skills_dir = root / "skills"
+    if skills_dir.exists():
+        for skill_md in sorted(skills_dir.glob("*/SKILL.md")):
+            name = skill_md.parent.name
+            by_name[name] = (skill_md, skill_md.parent / "agents" / "openai.yaml", name)
+    return [by_name[name] for name in sorted(by_name)]
 
 
 def _check_taxonomy(root: Path, errors: list[str]) -> None:
@@ -209,25 +401,29 @@ def _check_reachability(root: Path, errors: list[str]) -> None:
         errors.append("reachability: missing root SKILL.md")
         return
     linked_targets: set[Path] = set()
-    text = strip_fences(skill_md.read_text(encoding="utf-8"))
-    for raw_target in LINK_RE.findall(text):
-        target = raw_target.strip().split()[0]
-        if target.startswith(("http://", "https://", "mailto:", "#")):
+    targets, _issues = extract_links(skill_md.read_text(encoding="utf-8"))
+    for _raw, token in targets:
+        if token.startswith(("http://", "https://", "mailto:", "#")):
             continue
-        rel_path = target.split("#", 1)[0]
-        linked_targets.add((skill_md.parent / rel_path).resolve())
+        rel_path = token.split("#", 1)[0]
+        if rel_path:
+            linked_targets.add((skill_md.parent / rel_path).resolve())
 
     required: list[Path] = []
     for subdir in ALLOWED_REFERENCE_DIRS:
         base = root / "references" / subdir
         if base.exists():
             required.extend(sorted(base.glob("*.md")))
-    skills_dir = root / "skills"
-    if skills_dir.exists():
-        required.extend(sorted(skills_dir.glob("*/SKILL.md")))
+    for companion_md, _meta, _name in _companion_skill_entries(root):
+        required.append(companion_md)
 
+    seen: set[Path] = set()
     for path in required:
-        if path.resolve() not in linked_targets:
+        resolved = path.resolve()
+        if resolved in seen:
+            continue
+        seen.add(resolved)
+        if resolved not in linked_targets:
             rel = path.relative_to(root).as_posix()
             errors.append(f"reachability: {rel} is not linked from SKILL.md; add a route or remove it")
 
@@ -235,29 +431,24 @@ def _check_reachability(root: Path, errors: list[str]) -> None:
 def _check_skill_metadata(root: Path, errors: list[str]) -> None:
     entries: list[tuple[Path, Path, str]] = [
         (root / "SKILL.md", root / "agents" / "openai.yaml", "ning-stack"),
+        *_companion_skill_entries(root),
     ]
-    skills_dir = root / "skills"
-    if skills_dir.exists():
-        for skill_md in sorted(skills_dir.glob("*/SKILL.md")):
-            name = skill_md.parent.name
-            entries.append((skill_md, skill_md.parent / "agents" / "openai.yaml", name))
-
     for skill_md, meta_yaml, expected_name in entries:
         rel_skill = skill_md.relative_to(root).as_posix()
         rel_meta = meta_yaml.relative_to(root).as_posix()
         if not skill_md.exists():
             errors.append(f"metadata: missing {rel_skill}")
-            continue
-        fm, err = parse_frontmatter(skill_md)
-        if err or fm is None:
-            errors.append(f"metadata: {rel_skill} ({err})")
         else:
-            if fm.get("name") != expected_name:
-                errors.append(
-                    f"metadata: {rel_skill} frontmatter name {fm.get('name')!r} != {expected_name!r}"
-                )
-            if not fm.get("description"):
-                errors.append(f"metadata: {rel_skill} needs a non-empty description")
+            fm, fm_errors = parse_frontmatter(skill_md)
+            for err in fm_errors:
+                errors.append(f"metadata: {rel_skill} ({err})")
+            if fm is not None:
+                if fm.get("name") != expected_name:
+                    errors.append(
+                        f"metadata: {rel_skill} frontmatter name {fm.get('name')!r} != {expected_name!r}"
+                    )
+                if not fm.get("description"):
+                    errors.append(f"metadata: {rel_skill} needs a non-empty description")
 
         if not meta_yaml.exists():
             errors.append(f"metadata: missing {rel_meta}")
@@ -316,19 +507,20 @@ def _check_links(root: Path, errors: list[str]) -> None:
     anchor_cache: dict[Path, set[str]] = {}
     for md in markdown_files(root):
         rel_md = md.relative_to(root).as_posix()
-        text = strip_fences(md.read_text(encoding="utf-8"))
-        for raw_target in LINK_RE.findall(text):
-            target = raw_target.strip().split()[0]
-            if target.startswith(("http://", "https://", "mailto:")):
+        targets, issues = extract_links(md.read_text(encoding="utf-8"))
+        for issue in issues:
+            errors.append(f"link: {rel_md} -> {issue}")
+        for raw_target, token in targets:
+            if token.startswith(("http://", "https://", "mailto:")):
                 continue
-            if target.startswith("#"):
+            if token.startswith("#"):
                 dest = md
-                anchor = target[1:]
-            elif "#" in target:
-                rel, anchor = target.split("#", 1)
+                anchor = token[1:]
+            elif "#" in token:
+                rel, anchor = token.split("#", 1)
                 dest = (md.parent / rel).resolve()
             else:
-                dest = (md.parent / target).resolve()
+                dest = (md.parent / token).resolve()
                 anchor = None
             if not dest.exists():
                 errors.append(f"link: {rel_md} -> {raw_target} (missing file)")
@@ -346,6 +538,8 @@ def _check_stale_references(root: Path, errors: list[str]) -> None:
         for term in STALE_TERMS:
             if term in text:
                 errors.append(f"stale: {rel_md} references removed/moved term {term!r}")
+        for match in RETIRED_STAGE_RE.finditer(text):
+            errors.append(f"stale: {rel_md} references retired delivery stage {match.group(0)!r}")
 
 
 def _check_privacy(root: Path, errors: list[str]) -> None:

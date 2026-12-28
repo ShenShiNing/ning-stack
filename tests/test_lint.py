@@ -1,15 +1,15 @@
 import json
-import sys
+import shutil
+import subprocess
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "scripts"))
+from scripts import lint
 
-import lint  # noqa: E402
+ROOT = Path(__file__).resolve().parent.parent
 
 
 def write(path: Path, content: str) -> None:
@@ -97,25 +97,66 @@ class StructuralLintTest(unittest.TestCase):
             errors = lint.lint_repo(root)
             self.assertTrue(any("taxonomy:" in e and "references/stray.md" in e for e in errors), errors)
 
-    def test_rejects_orphan_reference_doc(self):
+    def test_rejects_orphan_reference_doc_and_inline_code_link(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             build_valid_repo(root)
             write(root / "references" / "methods" / "orphan.md", "# Orphan\n")
+            write(
+                root / "SKILL.md",
+                "---\n"
+                "name: ning-stack\n"
+                "description: Root skill.\n"
+                "---\n\n"
+                "# ning-stack\n\n"
+                "- [Delivery](references/flows/delivery.md)\n"
+                "- `[Review](references/methods/review.md)`\n"
+                "- [ning-learn](skills/ning-learn/SKILL.md)\n",
+            )
             errors = lint.lint_repo(root)
             self.assertTrue(any("reachability:" in e and "orphan.md" in e for e in errors), errors)
+            self.assertTrue(any("reachability:" in e and "review.md" in e for e in errors), errors)
 
-    def test_rejects_broken_link_and_anchor(self):
+    def test_rejects_broken_empty_and_reference_links(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             build_valid_repo(root)
             write(
                 root / "README.md",
-                "# Readme\n\n[Bad](references/flows/missing.md) [Anchor](references/methods/review.md#nope)\n",
+                "# Readme\n\n"
+                "[Bad](references/flows/missing.md) "
+                "[Anchor](references/methods/review.md#nope) "
+                "[Empty](   ) "
+                "[Empty2]() "
+                "[Ref][broken-ref] "
+                "[Undef][missing-def]\n\n"
+                "[broken-ref]: references/flows/gone.md\n",
             )
             errors = lint.lint_repo(root)
             self.assertTrue(any("missing.md" in e and "missing file" in e for e in errors), errors)
             self.assertTrue(any("#nope" in e and "missing anchor" in e for e in errors), errors)
+            self.assertTrue(any("empty link target" in e for e in errors), errors)
+            self.assertTrue(any("gone.md" in e and "missing file" in e for e in errors), errors)
+            self.assertTrue(any("undefined reference link [missing-def]" in e for e in errors), errors)
+
+    def test_accepts_valid_reference_style_links_for_reachability(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            build_valid_repo(root)
+            write(
+                root / "SKILL.md",
+                "---\n"
+                "name: ning-stack\n"
+                "description: Root skill.\n"
+                "---\n\n"
+                "# ning-stack\n\n"
+                "- [Delivery][del]\n"
+                "- [Review](references/methods/review.md)\n"
+                "- [ning-learn][]\n\n"
+                "[del]: references/flows/delivery.md\n"
+                "[ning-learn]: skills/ning-learn/SKILL.md\n",
+            )
+            self.assertEqual(lint.lint_repo(root), [])
 
     def test_rejects_commented_or_missing_metadata_and_name_mismatch(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -140,6 +181,60 @@ class StructuralLintTest(unittest.TestCase):
             self.assertTrue(any("default_prompt" in e for e in errors), errors)
             self.assertTrue(any("wrong-name" in e for e in errors), errors)
 
+    def test_rejects_nested_duplicate_and_non_string_frontmatter(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            build_valid_repo(root)
+            write(
+                root / "SKILL.md",
+                "---\n"
+                "metadata:\n"
+                "  name: ning-stack\n"
+                "description: true\n"
+                "---\n\n"
+                "# ning-stack\n\n"
+                "- [Delivery](references/flows/delivery.md)\n"
+                "- [Review](references/methods/review.md)\n"
+                "- [ning-learn](skills/ning-learn/SKILL.md)\n",
+            )
+            write(
+                root / "skills" / "ning-learn" / "SKILL.md",
+                "---\n"
+                "name: [ning-learn]\n"
+                "name: ning-learn\n"
+                "description:\n"
+                "---\n\n# ning-learn\n",
+            )
+            errors = lint.lint_repo(root)
+            self.assertTrue(any("unsupported nested frontmatter" in e for e in errors), errors)
+            self.assertTrue(any("non-string YAML literal" in e for e in errors), errors)
+            self.assertTrue(any("duplicate frontmatter key 'name'" in e for e in errors), errors)
+            self.assertTrue(any("non-string YAML value" in e for e in errors), errors)
+            self.assertTrue(any("empty value" in e for e in errors), errors)
+
+    def test_rejects_missing_required_companion_skill(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            build_valid_repo(root)
+            shutil.rmtree(root / "skills" / "ning-learn")
+            write(
+                root / "SKILL.md",
+                "---\n"
+                "name: ning-stack\n"
+                "description: Root skill.\n"
+                "---\n\n"
+                "# ning-stack\n\n"
+                "- [Delivery](references/flows/delivery.md)\n"
+                "- [Review](references/methods/review.md)\n",
+            )
+            errors = lint.lint_repo(root)
+            self.assertTrue(any("reachability:" in e and "ning-learn" in e for e in errors), errors)
+            self.assertTrue(any("metadata: missing skills/ning-learn/SKILL.md" in e for e in errors), errors)
+            self.assertTrue(
+                any("metadata: missing skills/ning-learn/agents/openai.yaml" in e for e in errors),
+                errors,
+            )
+
     def test_rejects_unpaired_script(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -162,27 +257,44 @@ class StructuralLintTest(unittest.TestCase):
             self.assertTrue(any("budget:" in e and "SKILL.md" in e for e in errors), errors)
             self.assertTrue(any("budget:" in e and "delivery.md" in e for e in errors), errors)
 
-    def test_rejects_stale_references(self):
+    def test_rejects_stale_references_and_retired_stages(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             build_valid_repo(root)
             write(
                 root / "README.md",
-                "# Readme\n\nOld trail.py, learning.md, and references/delivery.md.\n",
+                "# Readme\n\nOld trail.py, learning.md, and references/delivery.md. "
+                "Resume Delivery at Stage 1.\n",
             )
             errors = lint.lint_repo(root)
             self.assertTrue(any("trail.py" in e for e in errors), errors)
             self.assertTrue(any("learning.md" in e for e in errors), errors)
             self.assertTrue(any("references/delivery.md" in e for e in errors), errors)
+            self.assertTrue(any("retired delivery stage 'Stage 1'" in e for e in errors), errors)
 
-    def test_rejects_leaked_local_home_path(self):
+    def test_rejects_leaked_local_home_path_in_git_and_non_git(self):
+        leaked = "/ho" + "me/alice/repo"
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             build_valid_repo(root)
-            leaked = "/ho" + "me/alice/repo"
             write(root / "README.md", f"# Readme\n\nLocal path: {leaked}\n")
             errors = lint.lint_repo(root)
             self.assertTrue(any("privacy:" in e and "README.md" in e for e in errors), errors)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            build_valid_repo(root)
+            subprocess.run(["git", "-C", str(root), "init", "-q"], check=True)
+            subprocess.run(["git", "-C", str(root), "config", "user.email", "t@local"], check=True)
+            subprocess.run(["git", "-C", str(root), "config", "user.name", "t"], check=True)
+            subprocess.run(["git", "-C", str(root), "add", "-A"], check=True)
+            subprocess.run(["git", "-C", str(root), "commit", "-q", "-m", "init"], check=True)
+            write(root / "docs" / "untracked.md", f"Path: {leaked}\n")
+            quoted_name = 'docs/note "quoted" space.md'
+            write(root / quoted_name, f"Path: {leaked}\n")
+            errors = lint.lint_repo(root)
+            self.assertTrue(any("privacy:" in e and "untracked.md" in e for e in errors), errors)
+            self.assertTrue(any("privacy:" in e and quoted_name in e for e in errors), errors)
 
     def test_rejects_malformed_eval_schema_and_duplicate_ids(self):
         with tempfile.TemporaryDirectory() as tmp:
