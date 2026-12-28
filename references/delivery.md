@@ -6,9 +6,9 @@ One owner keeps a coherent change through proof, review, and CI fixes. Reviewers
 
 State acceptance, finish line, and risk in the existing progress note. A small task needs only a few lines. Split only if work is genuinely independent; name ownership, blocking steps, and shared state when a split is needed. Give each child a standalone brief: goal, owned paths, acceptance, finish line, PR policy and authorization limits, proof, and report with evidence and head SHA.
 
-**Finish line:** `local` = committed, proven, and reviewed when required; `ready` = PR passes its gate, left unmerged; `merged` = merged after the gate. User instructions win, then the project default, otherwise `ready`.
+**Finish line:** `local` = committed, proven, and reviewed when required; `ready` = PR passes its gate, left unmerged; `queued` = PR reviewed, conflict-free, and enrolled in a Merge Train or Merge Queue; `merged` = merged after the gate. User instructions win, then the project default, otherwise `ready`.
 
-- `full send` selects merged; `full stop` selects ready. Both authorize this task's pushes, own-branch `--force-with-lease`, and proof methods such as running the app or captures, subject to harness and project limits. Full send also authorizes the gated merge. Production, data deletion, closing PRs, and other branches are outside these grants.
+- `full send` selects `merged`, or `queued` when project rules land through a Merge Train or Merge Queue. `full stop` selects `ready`. Both authorize this task's pushes, own-branch `--force-with-lease`, and proof methods such as running the app or captures, subject to harness and project limits. Full send also authorizes enqueueing or the gated merge. Production, data deletion, closing PRs, and other branches are outside these grants, and the [sensitive-surface gate](../SKILL.md#shared-decisions) still holds high-risk slices at `ready`.
 - For full stop, disable auto-merge and leave merge queues before other work; recheck before each push and handoff. Never merge, enqueue, enable auto-merge, or delegate a merge. Any ready finish leaves auto-merge off.
 
 | Risk | Local proof |
@@ -23,13 +23,13 @@ For R2 or changes to releases, persisted data, or access controls, include recov
 
 ## Stage 1: Ground
 
-Reuse the task's safe checkout and intended base; obtain isolation through supported environment tools when needed. Preserve the user's primary checkout and unrelated work. Read the owner and callers; reuse an agreed brief's grounding. A bug needs a failing reproduction before a fix. Use [Investigation](methods/investigation.md) for a hard bug, unfamiliar subsystem, or decision whose rationale must be revisited.
+Reuse the task's safe checkout and intended base; obtain isolation through supported environment tools when needed. Preserve the user's primary checkout and unrelated work. Create task branches directly from `origin/<base>` and never reset or force-update a branch checked out in another worktree (especially `main`). Never kill processes by broad name or path pattern (for example `pkill -f`); stop only explicit spawned PIDs. Never write to live user data directories. Read the owner and callers; reuse an agreed brief's grounding. A bug needs a failing reproduction before a fix. Use [Investigation](methods/investigation.md) for a hard bug, unfamiliar subsystem, or decision whose rationale must be revisited.
 
 Proceed when the changed behavior, owning seam, and applicable constraints are clear.
 
 ## Stage 2: Change and prove
 
-Make the smallest change meeting acceptance. For behavior changes, use red-to-green vertical slices at an existing public seam. A test must catch a distinct current risk; pure visual changes use before/after captures. Mechanical refactors may use existing coverage when project rules permit. Read [Evidence](methods/evidence.md), Tests when writing or removing tests.
+Make the smallest change meeting acceptance, applying the [scope brake](../SKILL.md#shared-decisions) if broader flaws appear. For behavior changes, use red-to-green vertical slices at an existing public seam. A test must catch a distinct current risk; pure visual changes use before/after captures. Mechanical refactors may use existing coverage when project rules permit. Do not add escape hatches to turn checks green: no new inline lint disables, `@ts-ignore`/`@ts-expect-error`, unsafe type erasures, `test.skip`/`test.only`, allowlist expansions, or weakened assertions and acceptance criteria. Read [Evidence](methods/evidence.md), Tests when writing or removing tests.
 
 If the change needs to break an ADR, or remove a check one requires, stop and propose replacing the ADR ([Shared decisions](../SKILL.md#shared-decisions)); change nothing it requires until the user agrees.
 
@@ -39,11 +39,11 @@ Run the framed proof. Stop when acceptance and relevant risks are covered. Keep 
 
 Commit coherent changes. For `local`, apply the review policy below to the local committed diff, fix real findings, and report without pushing or requiring remote CI.
 
-Otherwise check for an existing PR, push, and open one ready PR. Follow the project's title/body convention: problem, change, evidence, model and harness; carry any framed recovery guidance into the body and scan for private details. Follow the project's PR registration requirements.
+Otherwise check for an existing PR, push, and open one ready PR. When project rules land through a Merge Train or queue, follow the project's publication order (for example, draft PR → attach queue label → mark ready, or the project's land command) to avoid redundant CI. Follow the project's title/body convention: problem, change, evidence, model and harness; carry any framed recovery guidance into the body and scan for private details. Follow the project's PR registration requirements.
 
 ## Stage 4: Review and CI together
 
-Apply [Review](methods/review.md), Scope, including its narrow mechanical-document exemption. When review is required, launch one fresh reviewer against the pushed head while CI runs on that same head. That method defines the brief, severity, and round budget. A stricter project ordering governs when present.
+Apply [Review](methods/review.md), Scope: deterministic checks and escape-hatch audit first, then risk-tiered independent review. When review is required, launch one fresh reviewer against the pushed head while CI runs on that same head. For `queued` repositories whose queue merges automatically, complete required review before enqueuing. That method defines the brief, severity, and round budget. A stricter project ordering governs when present.
 
 ## Stage 5: Fix loop
 
@@ -56,15 +56,15 @@ Batch fixes into one push per round. Distinguish product failures from infrastru
 Fetch and evaluate the latest head:
 
 1. Proof and any required independent review cover its behavior; no unresolved blocker, should, or human request for changes remains. Check required GitHub approvals separately from the agent verdict.
-2. Required checks pass on this head. Local proof cannot replace a required remote check.
+2. Required checks pass on this head. Local proof cannot replace a required remote check, and a `fast_only` or path-gated green aggregate check does not establish full-suite verification for higher-risk changes.
 3. No merge conflict. Inspect base changes affecting this patch or its dependencies, contracts, and shared resources, even without conflicts. Rebase for an interaction, conflict, or project requirement; then renew affected proof and review. See Evidence, Reuse.
 
-For a GitHub PR, run `scripts/gate.py --repo OWNER/REPO --pr NUMBER --head REVIEWED_SHA --finish ready|merged` from the skill directory before finishing. Supply project check names with `--require-check NAME` when needed; see the [README](../README.md#validate). A pass covers only the helper's observable conditions, not the review or authorization decision.
+For a GitHub PR, run `scripts/gate.py --repo OWNER/REPO --pr NUMBER --head REVIEWED_SHA --finish ready|queued|merged` from the skill directory before finishing. Pass `--require-label NAME` for label-driven queues (required for `queued` when auto-merge is off) and `--require-check NAME` when project checks supplement server policy; see the [README](../README.md#validate). A pass covers only the helper's observable conditions, not review acceptance, check scope, or authorization.
 
-For merged, use the configured merge method with the head pinned (`--match-head-commit` or equivalent), then confirm merge. For ready, leave the PR open with auto-merge off. If a gate cannot be met, report the blocker and ask only for the decision needed; preserve the PR unmerged.
+For `merged`, use the configured merge method with the head pinned (`--match-head-commit` or equivalent), then confirm merge. For `queued`, confirm enrollment and leave the PR to the queue. For `ready`, leave the PR open with auto-merge off. If a gate cannot be met, report the blocker and ask only for the decision needed; preserve the PR unmerged.
 
 ## Stage 7: Close out
 
-Report acceptance, proof, review outcome, PR or local finish, and gaps. Clean up only this task's worktree and branch when safe. Record recurring debt for cleanup, a changed architectural premise for optimization, and observed process friction for [Learning](methods/learning.md); do not expand the delivered task into those follow-ups without authorization.
+Report acceptance, proof, review outcome, PR or local finish, and gaps. Remove this task's worktree and merged local branch when clean and safe, without touching unrelated checkouts. Record recurring debt for cleanup, a changed architectural premise for optimization, and observed process friction for [Improvement](methods/improvement.md); do not expand the delivered task into those follow-ups without authorization.
 
-**Special entries:** read [Continuity](methods/continuity.md) for takeover, modernization, pickup, handoffs, or backlogs. For performance measurements, read Evidence, Numbers; for workflow trials, read [Learning](methods/learning.md), Timing.
+**Special entries:** read [Continuity](methods/continuity.md) for takeover, modernization, pickup, handoffs, or backlogs. For performance measurements, read Evidence, Numbers.

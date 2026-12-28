@@ -32,7 +32,7 @@ Choose one to three areas for deep investigation from evidence of friction, not 
 - Bugs that had no correct test seam; areas hard to test through their current interface.
 - Two ways of doing one thing; ownership claimed by two modules; layers that only pass through.
 - A principle or ADR whose premise has changed (scale, product direction, stack, team, tooling).
-- Repeated agent corrections in the area (see [methods/learning.md](methods/learning.md)).
+- Repeated agent corrections in the area (see [methods/improvement.md](methods/improvement.md)).
 
 The user's named direction overrides this selection.
 
@@ -50,7 +50,7 @@ For each selected area:
 For each candidate, decide one of:
 
 - **Keep**: the current shape earns its cost. Say why so the next review does not re-suggest it.
-- **Deepen or move**: a concrete restructure, with the benefit in locality, leverage and testability, and the migration route (prefactor, expand, migrate in batches, contract; or a hard cut where the project has no data to preserve).
+- **Deepen or move**: a concrete restructure, with the benefit in locality, leverage and testability, and the migration route (retire the old path cleanly before stacking new capabilities on dual engines; use prefactor, expand, migrate in batches, contract only when live data requires it).
 - **Revise the standard**: the principle or ADR is wrong for today. Propose a superseding ADR with the changed premise and evidence, and supersede only after the user agrees ([Shared decisions](../SKILL.md#shared-decisions)). Code that merely deviates from a sound norm is migration debt, named as such, never blessed by rewriting the norm.
 
 Rate each change `Strong`, `Worth exploring` or `Speculative`, and name one top recommendation.

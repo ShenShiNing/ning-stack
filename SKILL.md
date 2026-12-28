@@ -1,6 +1,6 @@
 ---
 name: ning-stack
-description: Compose engineering methods for investigation, design, delivery, review, verification, cleanup, architecture, and handoffs.
+description: Compose engineering methods for investigation, design, delivery, review, verification, cleanup, architecture, handoffs, workflow improvement, and codebase-grounded learning.
 ---
 
 # ning-stack
@@ -30,7 +30,8 @@ Choose by the requested outcome. Read a method directly for a focused request; l
 | Remove dead code, stale comments, excess tests, or other debt | [Cleanup](references/cleanup.md) |
 | Reassess logical or physical architecture | [Optimization](references/optimization.md) |
 | Coordinate multi-task work, resume, hand off, take over, or triage a backlog | [Continuity](references/methods/continuity.md) |
-| Diagnose workflow friction or measure delivery | [Learning](references/methods/learning.md) |
+| Learn an unfamiliar mechanism from this repo's real code | [ning-learn](skills/ning-learn/SKILL.md); read-only teaching mode |
+| Diagnose workflow friction, prune prose, or encode recurring fixes | [Improvement](references/methods/improvement.md) |
 
 Design produces the brief delivery consumes. Cleanup and optimization ship through delivery.
 
@@ -38,9 +39,11 @@ Design produces the brief delivery consumes. Cleanup and optimization ship throu
 
 - Look up facts yourself. Bring consequential product, ownership, and irreversible choices to the user together, with a recommendation. Decide reversible details yourself. Reuse settled decisions and seams.
 - An ADR records a decision, not a law. When a simpler design, or one better for the architecture or another aspect, contradicts an ADR, propose replacing it rather than working around it: what it solved, why that no longer holds or what is now better, and which code and docs change. Do not change behavior the ADR requires until the user agrees. Then supersede it in one change: a new ADR, the old one marked superseded with a link, and code and docs updated. Make a hard cut without compatibility layers where project rules call for one, such as before launch.
+- **Scope brake:** when a bounded task exposes a broader architectural flaw, finish the bounded fix or pause and promote a separate design or optimization task. Do not refactor unrelated modules inside a bug-fix PR or stack new features onto half-retired dual paths.
+- **Sensitive-surface gate:** even under batch or merge-authorized requests, slices touching auth/RBAC, billing, destructive migrations, data deletion, or production writes stay at `ready` for explicit per-slice user approval unless that slice was pre-authorized.
 - Show proof from the real artifact; distinguish observation from inference and uncertainty.
 - A step, test, comment, abstraction, or option must address a current risk or reduce existing complexity. Decline work that does neither.
-- Use existing progress notes, commits, check output, and PRs as records. Create a separate spec, checklist, ledger, or trail only when its flow needs one.
+- Use existing progress notes, commits, check output, and PRs as records. Create a separate spec, checklist, or findings ledger only when its flow needs one.
 - Report the finish-line state, evidence, consequential decisions, and remaining gaps.
 
 ## Sources

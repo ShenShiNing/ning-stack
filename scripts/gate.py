@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Read-only finish gate for a GitHub PR, using an authenticated `gh`.
 
-  gate.py --repo OWNER/REPO --pr NUMBER --head FULL_SHA --finish ready|merged
-          [--require-check NAME ...] [--allow-no-checks]
+  gate.py --repo OWNER/REPO --pr NUMBER --head FULL_SHA --finish ready|queued|merged
+          [--require-check NAME ...] [--require-label NAME ...] [--allow-no-checks]
 
 Prints a scoped PASS and exits 0, or prints each failed condition and exits 1. It never
 changes remote state and never retries. The result is a snapshot: the final
@@ -17,7 +17,7 @@ import subprocess
 import sys
 from urllib.parse import quote
 
-VIEW_FIELDS = "headRefOid,baseRefName,state,isDraft,autoMergeRequest,mergeable,reviewDecision"
+VIEW_FIELDS = "headRefOid,baseRefName,state,isDraft,autoMergeRequest,mergeable,reviewDecision,labels"
 CHECK_FIELDS = "name,bucket,state"
 NO_CHECKS = ("no required checks reported", "no checks reported")
 POLICY_UNAVAILABLE = "Upgrade to GitHub Pro or make this repository public to enable this feature."
@@ -72,6 +72,12 @@ def snapshot(repo: str, pr: str) -> dict:
         None, "", "APPROVED", "CHANGES_REQUESTED", "REVIEW_REQUIRED"
     ):
         raise GateError("pr view: missing or invalid reviewDecision")
+    labels = data.get("labels")
+    if not isinstance(labels, list) or not all(
+        isinstance(item, dict) and isinstance(item.get("name"), str) and item["name"]
+        for item in labels
+    ):
+        raise GateError("pr view: missing or invalid labels")
     return data
 
 
@@ -144,13 +150,16 @@ def collect_checks(repo: str, pr: str, only_required: bool) -> list[dict]:
     raise GateError(f"pr checks failed (exit {result.returncode}): {result.stderr.strip()}")
 
 
-def failing(rows: list[dict], label: str) -> list[str]:
+def failing(rows: list[dict], label: str, *, allow_incomplete: bool = False) -> list[str]:
     problems = []
     for entry in rows:
         name = entry.get("name") if isinstance(entry, dict) else None
         bucket = entry.get("bucket") if isinstance(entry, dict) else None
         if not isinstance(name, str) or not isinstance(bucket, str) or not isinstance(entry.get("state"), str):
             problems.append(f"{label} check has missing fields: {entry!r}")
+        elif allow_incomplete:
+            if bucket in ("fail", "cancel"):
+                problems.append(f"{label} check {name} is {bucket}")
         elif bucket != "pass" or entry["state"] != "SUCCESS":
             problems.append(f"{label} check {name} is {bucket}")
     return problems
@@ -178,20 +187,29 @@ def evaluate(args: argparse.Namespace) -> list[str]:
             problems.append(f"mergeable is {pr['mergeable']} {label} checks; resolve conflicts or check again when calculated")
         if pr["reviewDecision"] == "CHANGES_REQUESTED":
             problems.append(f"reviewDecision is CHANGES_REQUESTED {label} checks")
+        label_names = {item["name"] for item in pr["labels"]}
+        for label_name in args.require_label:
+            if label_name not in label_names:
+                problems.append(f"required label {label_name} is missing {label} checks")
         if args.finish == "ready" and pr["autoMergeRequest"] is not None:
             problems.append(f"auto-merge is enabled {label} checks")
+        if args.finish == "queued" and not args.require_label and pr["autoMergeRequest"] is None:
+            problems.append(f"queued finish requires --require-label or enabled auto-merge {label} checks")
 
-    problems += failing(required, "required")
-    reported = {row["name"] for row in required
-                if isinstance(row, dict) and isinstance(row.get("name"), str)}
-    for name in sorted(declared - reported):
-        problems.append(f"required check {name} has not reported")
+    if args.finish == "queued":
+        problems += failing(required, "required", allow_incomplete=True)
+    else:
+        problems += failing(required, "required")
+        reported = {row["name"] for row in required
+                    if isinstance(row, dict) and isinstance(row.get("name"), str)}
+        for name in sorted(declared - reported):
+            problems.append(f"required check {name} has not reported")
     for name in named:
         matching = [entry for entry in everything if isinstance(entry, dict) and entry.get("name") == name]
         if not matching:
             problems.append(f"required check {name} is missing")
         problems += failing(matching, "named")
-    if not required and not named and not args.allow_no_checks:
+    if args.finish != "queued" and not required and not named and not args.allow_no_checks:
         problems.append("no required checks: name them with --require-check or pass --allow-no-checks")
     return problems
 
@@ -201,8 +219,9 @@ def main() -> int:
     parser.add_argument("--repo", required=True)
     parser.add_argument("--pr", required=True)
     parser.add_argument("--head", required=True)
-    parser.add_argument("--finish", required=True, choices=["ready", "merged"])
+    parser.add_argument("--finish", required=True, choices=["ready", "queued", "merged"])
     parser.add_argument("--require-check", action="append", default=[])
+    parser.add_argument("--require-label", action="append", default=[])
     parser.add_argument("--allow-no-checks", action="store_true")
     args = parser.parse_args()
     try:
@@ -213,10 +232,16 @@ def main() -> int:
         print("\n".join(f"FAIL: {problem}" for problem in problems))
         return 1
     print("PASS: remote state checks only")
-    print("Checked: head, open/non-draft state, mergeability, change-request veto, check policy/results"
-          + (", auto-merge off" if args.finish == "ready" else ""))
+    checked = ["head", "open/non-draft state", "mergeability", "change-request veto", "check policy/results"]
+    if args.require_label:
+        checked.append("required labels")
+    if args.finish == "ready":
+        checked.append("auto-merge off")
+    elif args.finish == "queued":
+        checked.append("queue enrollment")
+    print("Checked: " + ", ".join(checked))
     print("Owner must verify: independent review, required human approvals, unresolved findings, "
-          "authorization, queue state, base interactions, final pinned merge.")
+          "authorization, queue state, base interactions, skipped/fast-only check scope, final pinned merge.")
     return 0
 
 

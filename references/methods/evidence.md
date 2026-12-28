@@ -10,12 +10,12 @@ Test observable behavior through public interfaces, at the highest existing seam
 - Prefer literal expectations, worked examples, or specification examples over recomputing the implementation's answer.
 - Mock existing external boundaries (network, provider, clock), not private collaborators. A refactor that preserves behavior should preserve tests.
 - If no honest seam reproduces the bug, report the gap instead of adding a shallow test for confidence.
-- Visual-only changes use captures. Mechanical changes may rely on existing tests when project rules permit. Deleting tests requires the coverage decision in [Cleanup](../cleanup.md).
+- Visual-only changes use captures. Stateful UI and multi-surface interactions must exercise out-of-order async responses, scope or permission revocation clearing stale state and disabled actions, and both narrow and wide viewports on a real running surface rather than mocked DOM alone. Mechanical changes may rely on existing tests when project rules permit. Deleting tests requires the coverage decision in [Cleanup](../cleanup.md).
 - Mutation proof, when needed, runs in a disposable copy; verify the intended mutation actually landed.
 
 ## Ladder
 
-Evidence levels: **1** assertion, **2** source pointer, **3** traced path, **4** executed check, **5** real running surface. Record where proof stops. Missing or inconclusive proof is an open gap; mocked tests do not establish a user-experience claim.
+Evidence levels: **1** assertion, **2** source pointer, **3** traced path, **4** executed check, **5** real running surface. Record where proof stops. Missing or inconclusive proof is an open gap; mocked tests do not establish a user-experience claim. Never check off whole-repo or multi-platform acceptance items from a sample or mock; record unavailable environments and devices explicitly as remaining gaps.
 
 ## Blast radius
 
@@ -36,7 +36,7 @@ Record head and base with check and review results; record patch identity when c
 
 Before claiming a speedup, inspect the measurement code, production settings, machine load, and the end-to-end path. Count errors and completed work, confirm work ran inside the timed region, and identify the limiter. Compare equally tuned cases, at least five alternating runs per side; report median, range, unit, and count. Overlapping spread, an unknown limiter, or mismatched settings makes the conclusion inconclusive. A requested ballpark may use one run, explicitly labelled.
 
-For sustained optimization: reproduce the complaint, freeze a realistic measurement harness and correctness gate, record a baseline, and test one mechanism per iteration. Keep changes only when improvement exceeds noise and correctness holds; revert failed attempts and record why. On a plateau, change the hypothesis rather than relax acceptance. Workflow task comparisons use [Learning](learning.md), Timing; elapsed child-task time alone is not model latency.
+For sustained optimization: reproduce the complaint, freeze a realistic measurement harness and correctness gate, record a baseline, and test one mechanism per iteration. Keep changes only when improvement exceeds noise and correctness holds; revert failed attempts and record why. On a plateau, change the hypothesis rather than relax acceptance.
 
 ## Verification harness
 

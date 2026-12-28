@@ -25,7 +25,7 @@ A standard that is itself stale or wrong is never silently bypassed: propose rep
 - **Dead code**: unused exports, files, branches, flags, parameters, compatibility layers for removed data (pre-launch projects get a hard cut, not shims), and duplicate ways of doing one thing.
 - **Comments**: narration that restates code, outdated explanations, commented-out code, phase markers in scripts, stale TODOs, and lint or type suppressions.
 - **Tests**: dead tests nothing runs, implementation-coupled tests (mock internals, assert private shape, verify through a side channel), tautological tests (expected value recomputed the way the code does), and the same assertion repeated across layers.
-- **Docs and instructions**: lines that no longer change behavior, restate the environment, or contradict current code.
+- **Docs and instructions**: lines that no longer change behavior, restate the environment or code, duplicate automated checks, or contradict current code (see [Improvement, Prune prose](methods/improvement.md#prune-prose)).
 
 ## Evidence per class
 
@@ -55,4 +55,4 @@ Each cleanup PR has one theme so review stays fast. Go through [delivery.md](del
 
 ## Recurring classes
 
-When the same class of debt shows up twice, remove the cause, not just the instances: the levels and proof rule are in [methods/learning.md](methods/learning.md), Correct.
+When the same class of debt shows up twice, remove the cause, not just the instances: the levels and proof rule are in [methods/improvement.md](methods/improvement.md), Correct.
