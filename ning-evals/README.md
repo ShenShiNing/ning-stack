@@ -67,6 +67,16 @@ PYTHONPATH=ning-evals python3 -m ning_evals.rescore \
   --json-out <path-to-data.json>
 ```
 
+Evaluate a task admission manifest (fails nonzero if any candidate task is `REJECTED`):
+
+```bash
+PYTHONPATH=ning-evals python3 -m ning_evals.admit \
+  --manifest <path-to-manifest.json> \
+  --out <path-to-admission.json>
+```
+
+Ablation configurations `A`–`F` are materialized deterministically by `ning_evals.configs.materialize_config`.
+
 Run unit tests (Python standard library only):
 
 ```bash

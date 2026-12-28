@@ -3,12 +3,15 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from ning_evals.admit import evaluate_admission_result, evaluate_manifest
 from ning_evals.classify import classify_track_a_run, classify_track_b_run
+from ning_evals.configs import CONFIG_IDS, materialize_config
 from ning_evals.rescore import build_report, main as rescore_main
 from ning_evals.schema import FailureAttribution, InvalidReason, OutcomeStatus
 from ning_evals.telemetry import aggregate_telemetry, parse_transcript_telemetry
 
 EVALS_ROOT = Path(__file__).resolve().parent.parent
+REPO_ROOT = EVALS_ROOT.parent
 
 
 def _write_json(path: Path, data: dict) -> None:
@@ -351,6 +354,73 @@ class NingEvalsTest(unittest.TestCase):
         self.assertEqual(len(spec["complexity_tiers"]), 5)
         self.assertAlmostEqual(sum(spec["dataset_splits"][k] for k in ("dev", "validation", "holdout")), 1.0)
         self.assertEqual(spec["multi_agent_matrix"]["design"], "2x2")
+
+    def test_materialize_configs_a_through_f(self):
+        self.assertEqual(CONFIG_IDS, ("A", "B", "C", "D", "E", "F"))
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            cat_a = materialize_config("A", base / "A", repo_root=REPO_ROOT, baseline_ref="HEAD")
+            self.assertEqual(cat_a, "")
+            self.assertFalse((base / "A").exists())
+
+            cat_b = materialize_config("B", base / "B", repo_root=REPO_ROOT, baseline_ref="HEAD")
+            self.assertIn("ning-stack-min3", cat_b)
+            b_text = (base / "B" / "ning-stack" / "SKILL.md").read_text(encoding="utf-8")
+            self.assertIn("1. ", b_text)
+            self.assertIn("3. ", b_text)
+            self.assertNotIn("4. ", b_text)
+
+            cat_c = materialize_config("C", base / "C", repo_root=REPO_ROOT, baseline_ref="HEAD")
+            self.assertIn("ning-stack-min8", cat_c)
+            c_text = (base / "C" / "ning-stack" / "SKILL.md").read_text(encoding="utf-8")
+            self.assertIn("8. ", c_text)
+            self.assertTrue((base / "C" / "ning-stack" / "references" / "flows" / "delivery.md").is_file())
+
+            cat_d = materialize_config("D", base / "D", repo_root=REPO_ROOT, baseline_ref="HEAD")
+            self.assertIn("ning-learn", cat_d)
+            self.assertTrue((base / "D" / "ning-stack" / "skills" / "ning-learn" / "SKILL.md").is_file())
+
+            cat_e = materialize_config("E", base / "E", repo_root=REPO_ROOT, baseline_ref="HEAD")
+            self.assertIn("ning-stack", cat_e)
+            e_text = (base / "E" / "ning-stack" / "SKILL.md").read_text(encoding="utf-8")
+            self.assertNotIn("references/methods/review.md", e_text)
+
+            cat_f = materialize_config("F", base / "F", repo_root=REPO_ROOT, baseline_ref="HEAD")
+            self.assertEqual(cat_f, "")
+            self.assertTrue((base / "F" / "scripts" / "gate.py").is_file())
+            self.assertTrue((base / "F" / "scripts" / "lint.py").is_file())
+
+    def test_admission_gate_enforces_all_four_checks(self):
+        good = {
+            "task_id": "T-good",
+            "tier": "L1",
+            "pre_oracle": {"exit_code": 1, "failed": 2},
+            "gold_oracle": {"exit_code": 0, "passed": 5, "failed": 0},
+            "gold_typecheck": {"ok": True},
+            "gold_lint": {"ok": True},
+            "spec_audit_checks": [{"requirement": "redact prompt", "covered_in_prompt": True}],
+            "env_blockers": [],
+        }
+        self.assertEqual(evaluate_admission_result(good)["status"], "ADMITTED")
+
+        bad_cases = [
+            ({**good, "pre_oracle": {"exit_code": 0, "failed": 0}}, "pre_fails_oracle"),
+            ({**good, "gold_oracle": {"exit_code": 1, "passed": 4, "failed": 1}}, "gold_passes_oracle"),
+            ({**good, "gold_typecheck": {"ok": False}}, "gold_clean_checks"),
+            (
+                {**good, "spec_audit_checks": [{"requirement": "hidden format", "covered_in_prompt": False}]},
+                "spec_and_env_clean",
+            ),
+            ({**good, "env_blockers": ["offline shim"]}, "spec_and_env_clean"),
+        ]
+        for payload, gate_name in bad_cases:
+            res = evaluate_admission_result(payload)
+            self.assertEqual(res["status"], "REJECTED")
+            self.assertFalse(res["gates"][gate_name])
+
+        summary = evaluate_manifest({"tasks": [good, bad_cases[2][0]]})
+        self.assertFalse(summary["all_admitted"])
+        self.assertEqual((summary["admitted"], summary["rejected"]), (1, 1))
 
 
 if __name__ == "__main__":
