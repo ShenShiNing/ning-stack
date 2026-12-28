@@ -35,7 +35,7 @@ Matt's skills contribute decision clarity, deep modules, vertical slices, and be
 
 ## Use a method or compose a workflow
 
-`SKILL.md` is the entrypoint for high-stakes delivery, R2 changes, multi-session handoffs, architecture/design, review, cleanup, and workflow improvement. Routine bounded R0/R1 local fixes can skip the stack or stay on its fast path without loading `delivery.md`, `investigation.md`, or `evidence.md`; a focused review or read-only inquiry goes straight to its method, and multi-stage PR/R2 work loads a flow. Loading is conditional in all cases.
+`SKILL.md` is the entrypoint for high-stakes delivery, R2 changes, multi-session handoffs, architecture/design, review, cleanup, and workflow improvement. Routine bounded R0/R1 local fixes can skip the stack or stay on its fast path without loading `delivery.md`, `investigation.md` (except after 2 failed fix attempts), or `evidence.md`; a focused review or read-only inquiry goes straight to its method, and multi-stage PR/R2 work loads a flow. Loading is conditional in all cases.
 
 Ask the agent to use ning-stack to investigate a decision, prototype a state model, review a diff, audit test value, or resume work. These requests do not require a delivery cycle. Shipping code, publishing artifacts, or changing external state still requires the corresponding authorization.
 
