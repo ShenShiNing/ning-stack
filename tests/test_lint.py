@@ -151,12 +151,32 @@ class StructuralLintTest(unittest.TestCase):
                 "---\n\n"
                 "# ning-stack\n\n"
                 "- [Delivery][del]\n"
-                "- [Review](references/methods/review.md)\n"
+                "- [`Review`][rev]\n"
                 "- [ning-learn][]\n\n"
                 "[del]: references/flows/delivery.md\n"
+                "[rev]: references/methods/review.md\n"
                 "[ning-learn]: skills/ning-learn/SKILL.md\n",
             )
             self.assertEqual(lint.lint_repo(root), [])
+
+    def test_rejects_multiline_inline_code_link_for_reachability(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            build_valid_repo(root)
+            write(
+                root / "SKILL.md",
+                "---\n"
+                "name: ning-stack\n"
+                "description: Root skill.\n"
+                "---\n\n"
+                "# ning-stack\n\n"
+                "- [Delivery](references/flows/delivery.md)\n"
+                "- `example\n"
+                "[Review](references/methods/review.md)`\n"
+                "- [ning-learn](skills/ning-learn/SKILL.md)\n",
+            )
+            errors = lint.lint_repo(root)
+            self.assertTrue(any("reachability:" in e and "review.md" in e for e in errors), errors)
 
     def test_rejects_commented_or_missing_metadata_and_name_mismatch(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -211,6 +231,32 @@ class StructuralLintTest(unittest.TestCase):
             self.assertTrue(any("duplicate frontmatter key 'name'" in e for e in errors), errors)
             self.assertTrue(any("non-string YAML value" in e for e in errors), errors)
             self.assertTrue(any("empty value" in e for e in errors), errors)
+
+    def test_rejects_extended_yaml_numeric_literals(self):
+        for raw in ("0x10", "1.5e+3", ".inf", ".nan"):
+            with self.subTest(value=raw):
+                val, err = lint._parse_yaml_scalar(raw)
+                self.assertIsNone(val)
+                self.assertIn("non-string YAML number", err or "")
+
+    def test_accepts_single_quoted_doubled_apostrophe_and_hash(self):
+        val, err = lint._parse_yaml_scalar("'Don''t change'")
+        self.assertEqual((val, err), ("Don't change", None))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            build_valid_repo(root)
+            write(
+                root / "SKILL.md",
+                "---\n"
+                "name: ning-stack\n"
+                "description: 'Don''t break # literal'\n"
+                "---\n\n"
+                "# ning-stack\n\n"
+                "- [Delivery](references/flows/delivery.md)\n"
+                "- [Review](references/methods/review.md)\n"
+                "- [ning-learn](skills/ning-learn/SKILL.md)\n",
+            )
+            self.assertEqual(lint.lint_repo(root), [])
 
     def test_rejects_missing_required_companion_skill(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -285,10 +331,7 @@ class StructuralLintTest(unittest.TestCase):
             root = Path(tmp)
             build_valid_repo(root)
             subprocess.run(["git", "-C", str(root), "init", "-q"], check=True)
-            subprocess.run(["git", "-C", str(root), "config", "user.email", "t@local"], check=True)
-            subprocess.run(["git", "-C", str(root), "config", "user.name", "t"], check=True)
             subprocess.run(["git", "-C", str(root), "add", "-A"], check=True)
-            subprocess.run(["git", "-C", str(root), "commit", "-q", "-m", "init"], check=True)
             write(root / "docs" / "untracked.md", f"Path: {leaked}\n")
             quoted_name = 'docs/note "quoted" space.md'
             write(root / quoted_name, f"Path: {leaked}\n")

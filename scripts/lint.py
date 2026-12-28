@@ -20,7 +20,11 @@ INLINE_LINK_RE = re.compile(r"(?<!!)\[[^\]]*\]\(([^)]*)\)")
 FULL_REF_LINK_RE = re.compile(r"(?<!!)\[[^\]]+\]\[([^\]]+)\]")
 COLLAPSED_REF_LINK_RE = re.compile(r"(?<!!)\[([^\]]+)\]\[\]")
 SHORTCUT_REF_LINK_RE = re.compile(r"(?<!!)(?<!\])\[([^\]]+)\](?![(\[:])")
-NUMBER_RE = re.compile(r"^[+-]?\d+(?:\.\d+)?$")
+NUMBER_RE = re.compile(
+    r"^(?:[+-]?0[xX][0-9a-fA-F_]+|[+-]?0[oO][0-7_]+|[+-]?0[bB][01_]+|"
+    r"[+-]?(?:\d[\d_]*(?:\.[\d_]*)?|\.\d[\d_]*)(?:[eE][+-]?\d[\d_]*)?|"
+    r"[+-]?\.(?:inf|Inf|INF)|\.(?:nan|NaN|NAN))$"
+)
 RETIRED_STAGE_RE = re.compile(r"\bStage\s+[0-7]\b")
 
 ALLOWED_REFERENCE_DIRS = ("flows", "methods")
@@ -64,39 +68,40 @@ def strip_fences(text: str) -> str:
     return "\n".join(lines)
 
 
-def strip_inline_code(line: str) -> str:
+def strip_inline_code(text: str) -> str:
     out: list[str] = []
     i = 0
-    n = len(line)
+    n = len(text)
     while i < n:
-        if line[i] != "`":
-            out.append(line[i])
+        if text[i] != "`":
+            out.append(text[i])
             i += 1
             continue
         tick_end = i
-        while tick_end < n and line[tick_end] == "`":
+        while tick_end < n and text[tick_end] == "`":
             tick_end += 1
         tick_len = tick_end - i
-        close = line.find("`" * tick_len, tick_end)
+        close = text.find("`" * tick_len, tick_end)
         while close != -1:
             after = close + tick_len
-            if after < n and line[after] == "`":
+            if after < n and text[after] == "`":
                 next_pos = after
-                while next_pos < n and line[next_pos] == "`":
+                while next_pos < n and text[next_pos] == "`":
                     next_pos += 1
-                close = line.find("`" * tick_len, next_pos)
+                close = text.find("`" * tick_len, next_pos)
                 continue
             break
         if close == -1:
-            out.append(line[i:tick_end])
+            out.append(text[i:tick_end])
             i = tick_end
         else:
+            out.append("_")
             i = close + tick_len
     return "".join(out)
 
 
 def strip_code(text: str) -> str:
-    return "\n".join(strip_inline_code(line) for line in strip_fences(text).splitlines())
+    return "\n\n".join(strip_inline_code(block) for block in strip_fences(text).split("\n\n"))
 
 
 def _normalize_ref_label(label: str) -> str:
@@ -115,15 +120,15 @@ def _extract_dest_token(raw: str) -> str:
 
 
 def extract_links(text: str) -> tuple[list[tuple[str, str]], list[str]]:
-    unfenced = strip_fences(text)
+    stripped = strip_code(text)
     defs: dict[str, str] = {}
     body_lines: list[str] = []
-    for line in unfenced.splitlines():
+    for line in stripped.splitlines():
         m = REF_DEF_RE.match(line)
         if m:
             defs[_normalize_ref_label(m.group(1))] = m.group(2)
             continue
-        body_lines.append(strip_inline_code(line))
+        body_lines.append(line)
 
     body = "\n".join(body_lines)
     targets: list[tuple[str, str]] = []
@@ -201,19 +206,34 @@ def heading_anchors(path: Path) -> set[str]:
 def strip_yaml_comment(line: str) -> str:
     quote = None
     escaped = False
-    for index, ch in enumerate(line):
+    index = 0
+    while index < len(line):
+        ch = line[index]
         if escaped:
             escaped = False
+            index += 1
             continue
         if quote == '"' and ch == "\\":
             escaped = True
-        elif quote is not None:
-            if ch == quote:
-                quote = None
-        elif ch in ('"', "'"):
-            quote = ch
-        elif ch == "#":
-            return line[:index]
+            index += 1
+            continue
+        if quote == "'" and ch == "'":
+            if index + 1 < len(line) and line[index + 1] == "'":
+                index += 2
+                continue
+            quote = None
+            index += 1
+            continue
+        if quote == '"' and ch == '"':
+            quote = None
+            index += 1
+            continue
+        if quote is None:
+            if ch in ('"', "'"):
+                quote = ch
+            elif ch == "#":
+                return line[:index]
+        index += 1
     return line
 
 
@@ -224,23 +244,38 @@ def _parse_yaml_scalar(raw_value: str) -> tuple[str | None, str | None]:
     if val[0] in ('"', "'"):
         quote = val[0]
         escaped = False
+        chars: list[str] = []
         end_idx = None
-        for idx in range(1, len(val)):
+        idx = 1
+        while idx < len(val):
             ch = val[idx]
             if escaped:
+                chars.append(ch)
                 escaped = False
+                idx += 1
                 continue
             if quote == '"' and ch == "\\":
                 escaped = True
-            elif ch == quote:
+                idx += 1
+                continue
+            if quote == "'" and ch == "'":
+                if idx + 1 < len(val) and val[idx + 1] == "'":
+                    chars.append("'")
+                    idx += 2
+                    continue
                 end_idx = idx
                 break
+            if quote == '"' and ch == '"':
+                end_idx = idx
+                break
+            chars.append(ch)
+            idx += 1
         if end_idx is None:
             return None, f"unterminated quoted string {val!r}"
         trailing = val[end_idx + 1 :].strip()
         if trailing:
             return None, f"unexpected trailing text after quoted string {val!r}"
-        inner = val[1:end_idx].strip()
+        inner = "".join(chars).strip()
         if not inner:
             return None, "empty quoted string"
         return inner, None
