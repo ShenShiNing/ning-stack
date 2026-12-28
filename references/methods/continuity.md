@@ -4,7 +4,7 @@ Read the section for the transition at hand. Reuse existing artifacts rather tha
 
 ## Continue
 
-For multi-task or multi-session work, keep remaining outcomes, blocking dependencies, owners, worker handles, and evidence pointers in existing progress records. When running parallel waves, state the write-path partition, merge order and any freeze window, shared heavy-resource budget (databases, containers, emulators, CI runner memory), and per-slice approval tier ([sensitive-surface gate](../../SKILL.md#shared-decisions)). Refer to the runtime's live task state rather than copying it into a second registry. Give bounded execution tasks an outcome they can finish; the request owner keeps whole-goal acceptance and cross-task decisions.
+For multi-task or multi-session work, keep remaining outcomes, blocking dependencies, owners, worker handles, and evidence pointers in existing progress records. When running parallel waves, state the **write-path partition**, **merge order and freeze window**, **shared heavy-resource budget** (databases, containers, emulators, CI runner memory), and **per-slice approval tier** ([sensitive-surface gate](../../SKILL.md#shared-decisions)). Refer to the runtime's live task state rather than copying it into a second registry. Give bounded execution tasks an outcome they can finish; the request owner keeps whole-goal acceptance and cross-task decisions.
 
 After a result or context recovery, reconcile what is ready, active, returned but unaccepted, accepted, or blocked. A completed run is a returned result; accept its outcome only after checking the artifact and required proof. Tests or other checks still running remain pending work with an owner and a recoverable handle.
 

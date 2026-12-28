@@ -31,7 +31,7 @@ Choose by the requested outcome. Read a method directly for a focused request; l
 | Reassess logical or physical architecture | [Optimization](references/optimization.md) |
 | Coordinate multi-task work, resume, hand off, take over, or triage a backlog | [Continuity](references/methods/continuity.md) |
 | Learn an unfamiliar mechanism from this repo's real code | [ning-learn](skills/ning-learn/SKILL.md); read-only teaching mode |
-| Diagnose workflow friction, prune prose, or encode recurring fixes | [Improvement](references/methods/improvement.md) |
+| Stop repeated agent rule violations, diagnose workflow friction, prune prose, or encode recurring fixes | [Improvement](references/methods/improvement.md) |
 
 Design produces the brief delivery consumes. Cleanup and optimization ship through delivery.
 

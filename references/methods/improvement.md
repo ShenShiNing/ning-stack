@@ -12,7 +12,9 @@ When the user corrects the same class of mistake a second time, or cleanup finds
 2. **Fix each at the highest level that works**:
    1. Architecture: one owner per piece of state, one supported way per task, internals hidden so the wrong import fails, hand-synced lists replaced by one source, old ways deleted so nobody copies them.
    2. Types: make the bad state unrepresentable.
-   3. A lint or check whose error message names the exact replacement file, type, or helper to use instead. For existing legacy debt, gate additions with a shrink-only allowlist checked against `merge-base` (deletions pass, additions fail CI). Make safety and boundary invariants non-suppressible Tier-0 rules.
+   3. A lint or check whose error message names the exact replacement file, type, or helper to use instead:
+      - Gate legacy debt with a **shrink-only allowlist** checked against `merge-base` (deletions pass, new additions fail CI).
+      - Keep safety and boundary invariants as **non-suppressible Tier-0 rules** (no inline disable comments).
    4. A behavior test (fix or delete tests that pass when behavior breaks or fail when only internals change).
    5. Docs or agent rules last, and only for judgement calls.
 3. **Prove** each new check fails on a real past mistake; run the same command locally and in CI. An exception sits on the offending line with a reason, an expiry and a human's approval.
