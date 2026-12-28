@@ -21,6 +21,8 @@ THEMATIC_BREAK_RE = re.compile(r"^[ ]{0,3}(?:[-*_][ \t]*){3,}$")
 PIPE_TABLE_ROW_RE = re.compile(r"^[ ]{0,3}\|")
 LIST_ITEM_RE = re.compile(r"^[ ]{0,3}(?:[-+*]|\d+[.)])\s+")
 BLOCKQUOTE_RE = re.compile(r"^[ ]{0,3}>")
+BLOCKQUOTE_PREFIX_RE = re.compile(r"^(?:[ ]{0,3}>[ ]?)+")
+PLACEHOLDER_RE = re.compile(r"\x00\d+\x00")
 DOUBLE_QUOTE_ESCAPES = {
     '"': '"',
     "\\": "\\",
@@ -88,7 +90,7 @@ def strip_fences(text: str) -> str:
     return "\n".join(lines)
 
 
-def strip_inline_code(text: str) -> str:
+def _strip_inline_code_with_map(text: str, placeholders: dict[str, str]) -> str:
     out: list[str] = []
     i = 0
     n = len(text)
@@ -115,14 +117,25 @@ def strip_inline_code(text: str) -> str:
             out.append(text[i:tick_end])
             i = tick_end
         else:
-            out.append("\x00")
+            token = f"\x00{len(placeholders)}\x00"
+            placeholders[token] = text[i : close + tick_len]
+            out.append(token)
             i = close + tick_len
     return "".join(out)
+
+
+def strip_inline_code(text: str) -> str:
+    return _strip_inline_code_with_map(text, {})
+
+
+def _restore_placeholders(label: str, placeholders: dict[str, str]) -> str:
+    return PLACEHOLDER_RE.sub(lambda m: placeholders.get(m.group(0), m.group(0)), label)
 
 
 def _split_md_blocks(unfenced: str) -> list[str]:
     blocks: list[str] = []
     current: list[str] = []
+    in_blockquote = False
 
     def flush() -> None:
         if current:
@@ -132,7 +145,37 @@ def _split_md_blocks(unfenced: str) -> list[str]:
     for line in unfenced.splitlines():
         if not line.strip():
             flush()
+            in_blockquote = False
             continue
+        if BLOCKQUOTE_RE.match(line):
+            inner = BLOCKQUOTE_PREFIX_RE.sub("", line)
+            if not inner.strip():
+                flush()
+                in_blockquote = False
+                continue
+            if (
+                REF_DEF_RE.match(inner)
+                or ATX_HEADING_RE.match(inner)
+                or THEMATIC_BREAK_RE.match(inner)
+                or PIPE_TABLE_ROW_RE.match(inner)
+            ):
+                flush()
+                in_blockquote = False
+                blocks.append(line)
+                continue
+            if LIST_ITEM_RE.match(inner):
+                flush()
+                in_blockquote = True
+                current.append(line)
+                continue
+            if not in_blockquote:
+                flush()
+                in_blockquote = True
+            current.append(line)
+            continue
+        if in_blockquote:
+            flush()
+            in_blockquote = False
         if (
             REF_DEF_RE.match(line)
             or ATX_HEADING_RE.match(line)
@@ -142,7 +185,7 @@ def _split_md_blocks(unfenced: str) -> list[str]:
             flush()
             blocks.append(line)
             continue
-        if LIST_ITEM_RE.match(line) or BLOCKQUOTE_RE.match(line):
+        if LIST_ITEM_RE.match(line):
             flush()
             current.append(line)
             continue
@@ -172,6 +215,7 @@ def _extract_dest_token(raw: str) -> str:
 
 def extract_links(text: str) -> tuple[list[tuple[str, str]], list[str]]:
     defs: dict[str, str] = {}
+    placeholders: dict[str, str] = {}
     body_blocks: list[str] = []
     for block in _split_md_blocks(strip_fences(text)):
         if "\n" not in block:
@@ -179,7 +223,7 @@ def extract_links(text: str) -> tuple[list[tuple[str, str]], list[str]]:
             if m:
                 defs.setdefault(_normalize_ref_label(m.group(1)), m.group(2))
                 continue
-        body_blocks.append(strip_inline_code(block))
+        body_blocks.append(_strip_inline_code_with_map(block, placeholders))
 
     body = "\n\n".join(body_blocks)
     targets: list[tuple[str, str]] = []
@@ -194,7 +238,7 @@ def extract_links(text: str) -> tuple[list[tuple[str, str]], list[str]]:
             targets.append((raw, token))
 
     for match in FULL_REF_LINK_RE.finditer(body):
-        label = match.group(1)
+        label = _restore_placeholders(match.group(1), placeholders)
         norm = _normalize_ref_label(label)
         if norm not in defs:
             issues.append(f"undefined reference link [{label}]")
@@ -207,7 +251,7 @@ def extract_links(text: str) -> tuple[list[tuple[str, str]], list[str]]:
             targets.append((raw, token))
 
     for match in COLLAPSED_REF_LINK_RE.finditer(body):
-        label = match.group(1)
+        label = _restore_placeholders(match.group(1), placeholders)
         norm = _normalize_ref_label(label)
         if norm not in defs:
             issues.append(f"undefined reference link [{label}]")
@@ -220,7 +264,7 @@ def extract_links(text: str) -> tuple[list[tuple[str, str]], list[str]]:
             targets.append((raw, token))
 
     for match in SHORTCUT_REF_LINK_RE.finditer(body):
-        label = match.group(1)
+        label = _restore_placeholders(match.group(1), placeholders)
         norm = _normalize_ref_label(label)
         if norm not in defs:
             continue

@@ -207,6 +207,50 @@ class StructuralLintTest(unittest.TestCase):
         self.assertEqual(issues, [])
         self.assertEqual([tok for _raw, tok in targets], ["references/flows/delivery.md"])
 
+    def test_preserves_code_formatted_shortcut_reference_label(self):
+        text = "[`Review`]\n\n[`Review`]: references/flows/missing.md\n"
+        targets, issues = lint.extract_links(text)
+        self.assertEqual(issues, [])
+        self.assertEqual([tok for _raw, tok in targets], ["references/flows/missing.md"])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            build_valid_repo(root)
+            write(root / "README.md", f"# Readme\n\n{text}")
+            errors = lint.lint_repo(root)
+            self.assertTrue(any("missing.md" in e and "missing file" in e for e in errors), errors)
+
+    def test_blockquote_paragraph_multiline_code_and_list_separation(self):
+        quoted_code = "> Example: `see\n> [Review](references/methods/review.md)`\n"
+        targets, issues = lint.extract_links(quoted_code)
+        self.assertEqual((targets, issues), ([], []))
+
+        quoted_lists = (
+            "> - literal `\n"
+            "> - [Review](references/methods/review.md)\n"
+            "> - literal `\n"
+        )
+        targets2, issues2 = lint.extract_links(quoted_lists)
+        self.assertEqual(issues2, [])
+        self.assertEqual([tok for _raw, tok in targets2], ["references/methods/review.md"])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            build_valid_repo(root)
+            write(
+                root / "SKILL.md",
+                "---\n"
+                "name: ning-stack\n"
+                "description: Root skill.\n"
+                "---\n\n"
+                "# ning-stack\n\n"
+                "- [Delivery](references/flows/delivery.md)\n"
+                f"{quoted_code}"
+                "- [ning-learn](skills/ning-learn/SKILL.md)\n",
+            )
+            errors = lint.lint_repo(root)
+            self.assertTrue(any("reachability:" in e and "review.md" in e for e in errors), errors)
+
     def test_rejects_commented_or_missing_metadata_and_name_mismatch(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
