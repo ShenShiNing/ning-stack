@@ -20,7 +20,6 @@ ATX_HEADING_RE = re.compile(r"^[ ]{0,3}#{1,6}(?:\s|$)")
 THEMATIC_BREAK_RE = re.compile(r"^[ ]{0,3}(?:[-*_][ \t]*){3,}$")
 PIPE_TABLE_ROW_RE = re.compile(r"^[ ]{0,3}\|")
 LIST_ITEM_RE = re.compile(r"^[ ]{0,3}(?:[-+*]|\d+[.)])\s+")
-BLOCKQUOTE_RE = re.compile(r"^[ ]{0,3}>")
 BLOCKQUOTE_PREFIX_RE = re.compile(r"^(?:[ ]{0,3}>[ ]?)+")
 PLACEHOLDER_RE = re.compile(r"\x00\d+\x00")
 DOUBLE_QUOTE_ESCAPES = {
@@ -135,7 +134,7 @@ def _restore_placeholders(label: str, placeholders: dict[str, str]) -> str:
 def _split_md_blocks(unfenced: str) -> list[str]:
     blocks: list[str] = []
     current: list[str] = []
-    in_blockquote = False
+    blockquote_depth = 0
 
     def flush() -> None:
         if current:
@@ -145,13 +144,15 @@ def _split_md_blocks(unfenced: str) -> list[str]:
     for line in unfenced.splitlines():
         if not line.strip():
             flush()
-            in_blockquote = False
+            blockquote_depth = 0
             continue
-        if BLOCKQUOTE_RE.match(line):
-            inner = BLOCKQUOTE_PREFIX_RE.sub("", line)
+        bq_match = BLOCKQUOTE_PREFIX_RE.match(line)
+        if bq_match:
+            depth = bq_match.group(0).count(">")
+            inner = line[bq_match.end() :]
             if not inner.strip():
                 flush()
-                in_blockquote = False
+                blockquote_depth = 0
                 continue
             if (
                 REF_DEF_RE.match(inner)
@@ -160,22 +161,19 @@ def _split_md_blocks(unfenced: str) -> list[str]:
                 or PIPE_TABLE_ROW_RE.match(inner)
             ):
                 flush()
-                in_blockquote = False
+                blockquote_depth = 0
                 blocks.append(line)
                 continue
             if LIST_ITEM_RE.match(inner):
                 flush()
-                in_blockquote = True
+                blockquote_depth = depth
                 current.append(line)
                 continue
-            if not in_blockquote:
+            if blockquote_depth != depth:
                 flush()
-                in_blockquote = True
+                blockquote_depth = depth
             current.append(line)
             continue
-        if in_blockquote:
-            flush()
-            in_blockquote = False
         if (
             REF_DEF_RE.match(line)
             or ATX_HEADING_RE.match(line)
@@ -183,10 +181,12 @@ def _split_md_blocks(unfenced: str) -> list[str]:
             or PIPE_TABLE_ROW_RE.match(line)
         ):
             flush()
+            blockquote_depth = 0
             blocks.append(line)
             continue
         if LIST_ITEM_RE.match(line):
             flush()
+            blockquote_depth = 0
             current.append(line)
             continue
         current.append(line)

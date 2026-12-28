@@ -251,6 +251,19 @@ class StructuralLintTest(unittest.TestCase):
             errors = lint.lint_repo(root)
             self.assertTrue(any("reachability:" in e and "review.md" in e for e in errors), errors)
 
+    def test_blockquote_lazy_continuation_and_nesting_depth(self):
+        lazy_cont = "> Example: `see\n[Review](references/methods/review.md)`\n"
+        self.assertEqual(lint.extract_links(lazy_cont), ([], []))
+
+        nested_bq = (
+            "> literal `\n"
+            "> > [Review](references/flows/missing.md)\n"
+            "> > literal `\n"
+        )
+        targets, issues = lint.extract_links(nested_bq)
+        self.assertEqual(issues, [])
+        self.assertEqual([tok for _raw, tok in targets], ["references/flows/missing.md"])
+
     def test_rejects_commented_or_missing_metadata_and_name_mismatch(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
