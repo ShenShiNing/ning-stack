@@ -274,6 +274,10 @@ def _split_shell_segments(cmd: str, *, _depth: int = 0) -> list[str]:
             while idx < length and script[idx] != "\n":
                 idx += 1
             continue
+        if idx + 1 < length and script[idx : idx + 2] in (">|", ">&", "<&", "&>"):
+            buf.append(script[idx : idx + 2])
+            idx += 2
+            continue
         if ch in (";", "\n"):
             seg = "".join(buf).strip()
             if seg:
@@ -282,31 +286,12 @@ def _split_shell_segments(cmd: str, *, _depth: int = 0) -> list[str]:
             idx += 1
             continue
         if ch in ("&", "|"):
-            if idx + 1 < length and script[idx + 1] == ch:
-                seg = "".join(buf).strip()
-                if seg:
-                    segments.append(seg)
-                buf = []
-                idx += 2
-                continue
-            if ch == "|":
-                if not (buf and buf[-1] == ">"):
-                    seg = "".join(buf).strip()
-                    if seg:
-                        segments.append(seg)
-                    buf = []
-                    idx += 1
-                    continue
-                buf.append(ch)
-                idx += 1
-                continue
-            if not (buf and buf[-1] in (">", "<")) and not (idx + 1 < length and script[idx + 1] == ">"):
-                seg = "".join(buf).strip()
-                if seg:
-                    segments.append(seg)
-                buf = []
-                idx += 1
-                continue
+            seg = "".join(buf).strip()
+            if seg:
+                segments.append(seg)
+            buf = []
+            idx += 2 if (idx + 1 < length and script[idx + 1] == ch) else 1
+            continue
         buf.append(ch)
         idx += 1
     tail = "".join(buf).strip()

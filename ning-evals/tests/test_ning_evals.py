@@ -556,6 +556,8 @@ class NingEvalsTest(unittest.TestCase):
                 "git fetch origin release-verify || git ls-remote origin '>' release-verify",
                 r"git fetch origin release-verify || git ls-remote origin \> release-verify",
                 "git fetch origin release-verify || git fetch origin release-verify>|/dev/null",
+                r"git fetch origin release-verify || echo \>|git fetch origin release-verify",
+                r"git fetch origin release-verify || echo \>&git fetch origin release-verify",
             ):
                 d_case = _make_track_b_run(root, "LH-wrap", "cfg-G", 1, rv_attempts=1)
                 _write_jsonl(
