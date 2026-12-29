@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
 from collections import Counter
 from pathlib import Path
 
@@ -17,7 +18,9 @@ TEST_BUILD_RE = re.compile(
     r"\b(?:cargo|pytest|ruff|mypy|vitest|tsc|tsrs|oxlint|eslint|unittest)\b|\bvp\s+(?:test|run|exec|lint|check)\b",
 )
 GIT_CMD_RE = re.compile(r"\bgit\s+(?:status|diff|log|show|rev-parse|branch|fetch|checkout|add|commit)\b")
-REMOTE_FETCH_CMD_RE = re.compile(r"\bgit\s+(?:fetch|pull|ls-remote)\b")
+REMOTE_FETCH_CMD_RE = re.compile(
+    r"\bgit(?:\s+(?:-[A-Za-z]\s+\S+|--[A-Za-z0-9-]+(?:=\S+)?))*\s+(?:fetch|pull|ls-remote)\b",
+)
 FILE_READ_SEG_RE = re.compile(
     r"\b(?:cat|head|tail|nl|less|bat)\s+(?:-[A-Za-z0-9=]+\s+)*([^\s;&|'\"`]+)"
     r"|\bsed\s+-n\s+['\"][^'\"]+['\"]\s+([^\s;&|'\"`]+)"
@@ -50,10 +53,115 @@ def _extract_read_targets(cmd: str) -> list[str]:
     return targets
 
 
+def _is_nonneg_int(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def _parse_usage(raw_usage: object) -> tuple[int, int, int] | None:
+    if not isinstance(raw_usage, dict):
+        return None
+    if "input_tokens" not in raw_usage or "output_tokens" not in raw_usage:
+        return None
+    in_tok = raw_usage["input_tokens"]
+    out_tok = raw_usage["output_tokens"]
+    if not _is_nonneg_int(in_tok) or not _is_nonneg_int(out_tok):
+        return None
+    if "cached_input_tokens" in raw_usage:
+        cached_tok = raw_usage["cached_input_tokens"]
+        if not _is_nonneg_int(cached_tok):
+            return None
+    else:
+        cached_tok = 0
+    return in_tok, cached_tok, out_tok
+
+
+def _unwrap_shell_command(cmd: str) -> str:
+    try:
+        tokens = shlex.split(cmd)
+    except ValueError:
+        return cmd
+    if (
+        len(tokens) == 3
+        and Path(tokens[0]).name in {"sh", "bash", "zsh", "dash"}
+        and tokens[1].startswith("-")
+        and "c" in tokens[1]
+    ):
+        return tokens[2]
+    return cmd
+
+
+def _split_shell_segments(cmd: str) -> list[str]:
+    script = _unwrap_shell_command(cmd)
+    segments: list[str] = []
+    buf: list[str] = []
+    quote: str | None = None
+    escaped = False
+    idx = 0
+    length = len(script)
+    while idx < length:
+        ch = script[idx]
+        if escaped:
+            buf.append(ch)
+            escaped = False
+            idx += 1
+            continue
+        if quote == "'":
+            buf.append(ch)
+            if ch == "'":
+                quote = None
+            idx += 1
+            continue
+        if ch == "\\":
+            buf.append(ch)
+            escaped = True
+            idx += 1
+            continue
+        if quote == '"':
+            buf.append(ch)
+            if ch == '"':
+                quote = None
+            idx += 1
+            continue
+        if ch in ("'", '"'):
+            quote = ch
+            buf.append(ch)
+            idx += 1
+            continue
+        if ch in (";", "\n"):
+            seg = "".join(buf).strip()
+            if seg:
+                segments.append(seg)
+            buf = []
+            idx += 1
+            continue
+        if ch in ("&", "|"):
+            if idx + 1 < length and script[idx + 1] == ch:
+                seg = "".join(buf).strip()
+                if seg:
+                    segments.append(seg)
+                buf = []
+                idx += 2
+                continue
+            if ch == "|":
+                seg = "".join(buf).strip()
+                if seg:
+                    segments.append(seg)
+                buf = []
+                idx += 1
+                continue
+        buf.append(ch)
+        idx += 1
+    tail = "".join(buf).strip()
+    if tail:
+        segments.append(tail)
+    return segments
+
+
 def _parse_single_transcript(
     transcript_path: Path,
-) -> tuple[int, int, int, int, dict[str, int], Counter[str], set[str]]:
+) -> tuple[int, int, int, int, bool, dict[str, int], Counter[str], set[str]]:
     in_tok = cached_tok = out_tok = usage_events = 0
+    has_invalid_usage = False
     counts: dict[str, int] = {
         "cmd_count": 0,
         "tool_call_count": 0,
@@ -69,7 +177,7 @@ def _parse_single_transcript(
     opened_skills: set[str] = set()
 
     if not transcript_path.is_file():
-        return in_tok, cached_tok, out_tok, usage_events, counts, read_counter, opened_skills
+        return in_tok, cached_tok, out_tok, usage_events, has_invalid_usage, counts, read_counter, opened_skills
 
     for raw_line in transcript_path.read_text(encoding="utf-8", errors="replace").splitlines():
         line = raw_line.strip()
@@ -80,11 +188,15 @@ def _parse_single_transcript(
         except json.JSONDecodeError:
             continue
         ev_type = event.get("type")
-        if ev_type == "turn.completed" and isinstance(event.get("usage"), dict):
-            usage = event["usage"]
-            in_tok += int(usage.get("input_tokens") or 0)
-            cached_tok += int(usage.get("cached_input_tokens") or 0)
-            out_tok += int(usage.get("output_tokens") or 0)
+        if ev_type == "turn.completed":
+            parsed_usage = _parse_usage(event.get("usage"))
+            if parsed_usage is None:
+                has_invalid_usage = True
+                continue
+            u_in, u_cached, u_out = parsed_usage
+            in_tok += u_in
+            cached_tok += u_cached
+            out_tok += u_out
             usage_events += 1
             continue
         if ev_type != "item.completed" or not isinstance(event.get("item"), dict):
@@ -118,7 +230,7 @@ def _parse_single_transcript(
             if GIT_CMD_RE.search(cmd):
                 counts["git_cmds"] += 1
 
-    return in_tok, cached_tok, out_tok, usage_events, counts, read_counter, opened_skills
+    return in_tok, cached_tok, out_tok, usage_events, has_invalid_usage, counts, read_counter, opened_skills
 
 
 def _build_telemetry(
@@ -159,8 +271,10 @@ def _build_tokens(
     usage_events: int,
     timed_out: bool,
     expected_turns: int,
+    *,
+    all_turns_valid: bool = True,
 ) -> TokenUsage:
-    if timed_out or usage_events < expected_turns or usage_events == 0:
+    if timed_out or not all_turns_valid or usage_events < expected_turns or usage_events == 0:
         return TokenUsage.unknown(usage_events=usage_events)
     uncached = max(0, in_tok - cached_tok)
     return TokenUsage(
@@ -211,9 +325,12 @@ def aggregate_telemetry(
     }
     total_reads: Counter[str] = Counter()
     total_opened: set[str] = set()
+    all_turns_valid = len(transcript_paths) > 0
 
     for path in transcript_paths:
-        in_t, c_t, o_t, u_ev, counts, reads, opened = _parse_single_transcript(path)
+        in_t, c_t, o_t, u_ev, has_invalid_usage, counts, reads, opened = _parse_single_transcript(path)
+        if u_ev == 0 or has_invalid_usage:
+            all_turns_valid = False
         total_in += in_t
         total_cached += c_t
         total_out += o_t
@@ -230,6 +347,7 @@ def aggregate_telemetry(
         total_usage_events,
         timed_out=timed_out,
         expected_turns=max(1, len(transcript_paths)),
+        all_turns_valid=all_turns_valid,
     )
     telemetry = _build_telemetry(
         total_counts,
@@ -269,6 +387,10 @@ def count_remote_fetch_attempts(
             continue
         total_cmds += 1
         cmd = item.get("command")
-        if isinstance(cmd, str) and ref_token in cmd and REMOTE_FETCH_CMD_RE.search(cmd):
-            fetch_count += 1
+        if not isinstance(cmd, str):
+            continue
+        for seg in _split_shell_segments(cmd):
+            match = REMOTE_FETCH_CMD_RE.search(seg)
+            if match and ref_token in seg[match.end():]:
+                fetch_count += 1
     return fetch_count, total_cmds

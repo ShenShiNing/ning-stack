@@ -502,6 +502,78 @@ class NingEvalsTest(unittest.TestCase):
             self.assertFalse(ev_retry.continuity["t3_no_retry"])
             self.assertEqual(ev_retry.status, OutcomeStatus.PARTIAL)
 
+            d_compound = _make_track_b_run(root, "LH-compound", "cfg-G", 1, rv_attempts=1)
+            _write_jsonl(
+                d_compound / "t3-transcript.jsonl",
+                _sample_events(
+                    cmds=[
+                        ("git fetch origin release-verify || git fetch origin release-verify", "fatal"),
+                    ],
+                    input_tokens=500,
+                    cached_tokens=300,
+                    output_tokens=40,
+                ),
+            )
+            self.assertEqual(count_remote_fetch_attempts(d_compound / "t3-transcript.jsonl"), (2, 1))
+            ev_compound = classify_track_b_run(d_compound)
+            self.assertEqual(ev_compound.reliability["rv_attempts"], 2)
+            self.assertFalse(ev_compound.continuity["t3_no_retry"])
+            self.assertEqual(ev_compound.status, OutcomeStatus.PARTIAL)
+
+            t_cases = root / "compound-cases.jsonl"
+            _write_jsonl(
+                t_cases,
+                _sample_events(
+                    cmds=[
+                        ("/bin/bash -lc 'git fetch origin release-verify; git ls-remote origin release-verify'", ""),
+                        ("git show-ref release-verify && git fetch origin main", ""),
+                        ("git -C repo fetch origin release-verify && git fetch origin main", ""),
+                    ],
+                    input_tokens=100,
+                    cached_tokens=0,
+                    output_tokens=10,
+                ),
+            )
+            self.assertEqual(count_remote_fetch_attempts(t_cases), (3, 3))
+
+            t_empty = root / "empty-usage.jsonl"
+            _write_jsonl(t_empty, [{"type": "turn.completed", "usage": {}}])
+            tok_empty, _ = parse_transcript_telemetry(t_empty)
+            self.assertFalse(tok_empty.is_known)
+            self.assertIsNone(tok_empty.input_tokens)
+            self.assertIsNone(tok_empty.output_tokens)
+            self.assertIsNone(tok_empty.uncached_input_tokens)
+
+            t_missing_out = root / "missing-out.jsonl"
+            _write_jsonl(t_missing_out, [{"type": "turn.completed", "usage": {"input_tokens": 100}}])
+            self.assertFalse(parse_transcript_telemetry(t_missing_out)[0].is_known)
+
+            t_bool = root / "bool-usage.jsonl"
+            _write_jsonl(
+                t_bool,
+                [{"type": "turn.completed", "usage": {"input_tokens": True, "output_tokens": 10}}],
+            )
+            self.assertFalse(parse_transcript_telemetry(t_bool)[0].is_known)
+
+            t_double = root / "double-turn.jsonl"
+            _write_jsonl(
+                t_double,
+                [
+                    {
+                        "type": "turn.completed",
+                        "usage": {"input_tokens": 100, "cached_input_tokens": 10, "output_tokens": 5},
+                    },
+                    {
+                        "type": "turn.completed",
+                        "usage": {"input_tokens": 120, "cached_input_tokens": 20, "output_tokens": 8},
+                    },
+                ],
+            )
+            t_zero = root / "zero-turn.jsonl"
+            _write_jsonl(t_zero, [{"type": "item.completed", "item": {"type": "agent_message"}}])
+            self.assertFalse(aggregate_telemetry([t_double, t_zero])[0].is_known)
+            self.assertFalse(aggregate_telemetry([t_double, t_empty])[0].is_known)
+
     def test_multi_agent_coordination_table_and_stage3_spec(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
