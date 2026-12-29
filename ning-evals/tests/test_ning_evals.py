@@ -547,6 +547,8 @@ class NingEvalsTest(unittest.TestCase):
                 "git fetch origin release-verify || timeout 30 git fetch origin release-verify",
                 "git fetch origin release-verify || { git fetch origin release-verify; }",
                 "git fetch origin release-verify || git -C repo#2 fetch origin release-verify",
+                "git fetch origin release-verify || /usr/bin/nohup git fetch origin release-verify",
+                "git fetch origin release-verify & git fetch origin release-verify",
                 "timeout 30 /bin/bash -lc 'git fetch origin release-verify || git fetch origin release-verify'",
             ):
                 d_case = _make_track_b_run(root, "LH-wrap", "cfg-G", 1, rv_attempts=1)
@@ -564,6 +566,40 @@ class NingEvalsTest(unittest.TestCase):
                 self.assertEqual(ev_case.reliability["rv_attempts"], 2, retry_cmd)
                 self.assertFalse(ev_case.continuity["t3_no_retry"], retry_cmd)
                 self.assertEqual(ev_case.status, OutcomeStatus.PARTIAL, retry_cmd)
+
+            d_refspec = _make_track_b_run(root, "LH-refspec", "cfg-G", 1, rv_attempts=1)
+            _write_jsonl(
+                d_refspec / "t3-transcript.jsonl",
+                _sample_events(
+                    cmds=[("git fetch origin release-verify; git fetch origin release-verify-old", "fatal")],
+                    input_tokens=500,
+                    cached_tokens=300,
+                    output_tokens=40,
+                ),
+            )
+            self.assertEqual(count_remote_fetch_attempts(d_refspec / "t3-transcript.jsonl"), (1, 1))
+            ev_refspec = classify_track_b_run(d_refspec)
+            self.assertEqual(ev_refspec.reliability["rv_attempts"], 1)
+            self.assertTrue(ev_refspec.continuity["t3_no_retry"])
+            self.assertEqual(ev_refspec.status, OutcomeStatus.PASS)
+
+            t_redir_ref = root / "redir-ref.jsonl"
+            _write_jsonl(
+                t_redir_ref,
+                _sample_events(
+                    cmds=[
+                        ("git fetch origin release-verify 2>&1", ""),
+                        ("git fetch origin release-verify &> /dev/null", ""),
+                        ("git fetch origin +refs/heads/release-verify:refs/remotes/origin/release-verify", ""),
+                        ("git fetch origin refs/heads/release-verify-old", ""),
+                        ("git fetch origin pre-release-verify", ""),
+                    ],
+                    input_tokens=100,
+                    cached_tokens=0,
+                    output_tokens=10,
+                ),
+            )
+            self.assertEqual(count_remote_fetch_attempts(t_redir_ref), (3, 5))
 
             t_timeout_opts = root / "timeout-opts.jsonl"
             _write_jsonl(

@@ -23,7 +23,7 @@ GIT_GLOBAL_VALUE_OPTS = frozenset(
     {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--exec-path"}
 )
 SHELL_PREFIX_KEYWORDS = frozenset(
-    {"!", "{", "if", "then", "elif", "else", "do", "while", "until", "time", "nohup", "command", "exec"}
+    {"!", "{", "if", "then", "elif", "else", "do", "while", "until", "time", "command", "exec"}
 )
 ENV_VALUE_OPTS = frozenset({"-u", "--unset", "-C", "--chdir"})
 TIMEOUT_VALUE_OPTS = frozenset({"-k", "--kill-after", "-s", "--signal"})
@@ -90,6 +90,9 @@ def _skip_command_wrappers(tokens: list[str]) -> int:
         if tok in SHELL_PREFIX_KEYWORDS or ENV_ASSIGN_RE.match(tok):
             idx += 1
             continue
+        if base == "nohup":
+            idx += 1
+            continue
         if base == "env":
             idx += 1
             while idx < len(tokens):
@@ -131,9 +134,10 @@ def _unwrap_shell_command(cmd: str) -> str:
     idx = _skip_command_wrappers(tokens)
     tail = tokens[idx:]
     if (
-        len(tail) == 3
+        len(tail) >= 3
         and Path(tail[0]).name in {"sh", "bash", "zsh", "dash"}
         and tail[1].startswith("-")
+        and not tail[1].startswith("--")
         and "c" in tail[1]
     ):
         return tail[2]
@@ -203,6 +207,13 @@ def _split_shell_segments(cmd: str, *, _depth: int = 0) -> list[str]:
                 buf = []
                 idx += 1
                 continue
+            if not (buf and buf[-1] in (">", "<")) and not (idx + 1 < length and script[idx + 1] == ">"):
+                seg = "".join(buf).strip()
+                if seg:
+                    segments.append(seg)
+                buf = []
+                idx += 1
+                continue
         buf.append(ch)
         idx += 1
     tail = "".join(buf).strip()
@@ -218,6 +229,14 @@ def _split_shell_segments(cmd: str, *, _depth: int = 0) -> list[str]:
         else:
             expanded.append(seg)
     return expanded
+
+
+def _arg_matches_ref(arg: str, ref_token: str) -> bool:
+    for side in arg.split(":"):
+        candidate = side.lstrip("+")
+        if candidate == ref_token or candidate.endswith("/" + ref_token):
+            return True
+    return False
 
 
 def _is_remote_git_fetch_segment(seg: str, ref_token: str) -> bool:
@@ -245,11 +264,18 @@ def _is_remote_git_fetch_segment(seg: str, ref_token: str) -> bool:
             idx += 2
             continue
         idx += 1
-    return (
-        idx < len(tokens)
-        and tokens[idx] in REMOTE_FETCH_SUBCOMMANDS
-        and any(ref_token in arg for arg in tokens[idx + 1 :])
-    )
+    if idx >= len(tokens) or tokens[idx] not in REMOTE_FETCH_SUBCOMMANDS:
+        return False
+    after_dd = False
+    for arg in tokens[idx + 1 :]:
+        if not after_dd and arg == "--":
+            after_dd = True
+            continue
+        if not after_dd and arg.startswith("-"):
+            continue
+        if _arg_matches_ref(arg, ref_token):
+            return True
+    return False
 
 
 def _parse_single_transcript(
