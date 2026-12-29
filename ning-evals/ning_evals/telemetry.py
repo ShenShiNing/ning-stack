@@ -27,6 +27,7 @@ SHELL_PREFIX_KEYWORDS = frozenset(
 )
 ENV_VALUE_OPTS = frozenset({"-u", "--unset", "-C", "--chdir"})
 TIMEOUT_VALUE_OPTS = frozenset({"-k", "--kill-after", "-s", "--signal"})
+REDIR_OPS = frozenset({">", ">>", "<", "<<", "<<<", "<>", ">&", "<&", "&>", "&>>"})
 ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 FILE_READ_SEG_RE = re.compile(
     r"\b(?:cat|head|tail|nl|less|bat)\s+(?:-[A-Za-z0-9=]+\s+)*([^\s;&|'\"`]+)"
@@ -126,10 +127,29 @@ def _skip_command_wrappers(tokens: list[str]) -> int:
     return idx
 
 
-def _unwrap_shell_command(cmd: str) -> str:
+def _tokenize_shell_segment(cleaned: str) -> list[str] | None:
+    lex = shlex.shlex(cleaned, posix=True, punctuation_chars="<>&")
+    lex.whitespace_split = True
+    lex.commenters = ""
     try:
-        tokens = shlex.split(cmd, comments=False, posix=True)
+        raw_tokens = list(lex)
     except ValueError:
+        return None
+    tokens: list[str] = []
+    idx = 0
+    while idx < len(raw_tokens):
+        tok = raw_tokens[idx]
+        if tok in REDIR_OPS:
+            idx += 2
+            continue
+        tokens.append(tok)
+        idx += 1
+    return tokens
+
+
+def _unwrap_shell_command(cmd: str) -> str:
+    tokens = _tokenize_shell_segment(cmd)
+    if tokens is None:
         return cmd
     idx = _skip_command_wrappers(tokens)
     tail = tokens[idx:]
@@ -145,7 +165,7 @@ def _unwrap_shell_command(cmd: str) -> str:
 
 
 def _split_shell_segments(cmd: str, *, _depth: int = 0) -> list[str]:
-    script = _unwrap_shell_command(cmd)
+    script = cmd
     segments: list[str] = []
     buf: list[str] = []
     quote: str | None = None
@@ -224,8 +244,9 @@ def _split_shell_segments(cmd: str, *, _depth: int = 0) -> list[str]:
         return segments
     expanded: list[str] = []
     for seg in segments:
-        if _unwrap_shell_command(seg) != seg:
-            expanded.extend(_split_shell_segments(seg, _depth=_depth + 1))
+        unwrapped = _unwrap_shell_command(seg)
+        if unwrapped != seg:
+            expanded.extend(_split_shell_segments(unwrapped, _depth=_depth + 1))
         else:
             expanded.append(seg)
     return expanded
@@ -247,9 +268,8 @@ def _is_remote_git_fetch_segment(seg: str, ref_token: str) -> bool:
         cleaned = cleaned[:-1].rstrip()
     if not cleaned:
         return False
-    try:
-        tokens = shlex.split(cleaned, comments=False, posix=True)
-    except ValueError:
+    tokens = _tokenize_shell_segment(cleaned)
+    if tokens is None:
         return False
     idx = _skip_command_wrappers(tokens)
     if idx >= len(tokens) or Path(tokens[idx]).name != "git":

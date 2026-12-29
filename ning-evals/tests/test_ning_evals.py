@@ -550,6 +550,9 @@ class NingEvalsTest(unittest.TestCase):
                 "git fetch origin release-verify || /usr/bin/nohup git fetch origin release-verify",
                 "git fetch origin release-verify & git fetch origin release-verify",
                 "timeout 30 /bin/bash -lc 'git fetch origin release-verify || git fetch origin release-verify'",
+                "bash -lc 'git fetch origin release-verify' || git fetch origin release-verify",
+                "git fetch origin release-verify || git fetch origin release-verify>/dev/null",
+                "git fetch origin release-verify || git fetch origin release-verify&>/dev/null",
             ):
                 d_case = _make_track_b_run(root, "LH-wrap", "cfg-G", 1, rv_attempts=1)
                 _write_jsonl(
@@ -593,13 +596,17 @@ class NingEvalsTest(unittest.TestCase):
                         ("git fetch origin +refs/heads/release-verify:refs/remotes/origin/release-verify", ""),
                         ("git fetch origin refs/heads/release-verify-old", ""),
                         ("git fetch origin pre-release-verify", ""),
+                        ('git fetch origin "release-verify>/dev/null"', ""),
+                        (r"git fetch origin release-verify\>/dev/null", ""),
+                        ("git fetch origin main >/tmp/release-verify", ""),
+                        ("git fetch origin release-verify-old>/dev/null", ""),
                     ],
                     input_tokens=100,
                     cached_tokens=0,
                     output_tokens=10,
                 ),
             )
-            self.assertEqual(count_remote_fetch_attempts(t_redir_ref), (3, 5))
+            self.assertEqual(count_remote_fetch_attempts(t_redir_ref), (3, 9))
 
             t_timeout_opts = root / "timeout-opts.jsonl"
             _write_jsonl(
