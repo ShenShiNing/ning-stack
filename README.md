@@ -12,6 +12,7 @@ Build complex things as simply as possible. Keep one owner accountable, agree on
 | Engineering methods | Investigation, diagnosis, domain and interface design, prototypes, specifications, testing, verification, review, architecture analysis, and multi-turn continuity. Use them independently or together. |
 | Four workflows | Design, delivery, cleanup, and optimization compose the methods around an outcome and finish line. |
 | Executable tools | Zero-dependency structural linter (`scripts/lint.py`) and read-only GitHub PR gate (`scripts/gate.py`, `ready`/`queued`/`merged` modes). |
+| Evaluation harness | Isolated zero-dependency ablation and scoring package ([ning-evals](ning-evals/README.md)) for comparing skill configurations. |
 | Project instructions | Supply product constraints, principles, goals, architecture, commands, model choices, permissions, and merge requirements repo-locally. |
 
 Matt's skills contribute decision clarity, deep modules, vertical slices, and behavior-focused tests. pstack contributes investigation, design exploration, blast-radius analysis, and structural correction. tstack contributes delivery finish lines, bounded review, PR supervision, and continuity. The [source map](docs/provenance.md) explains the adaptations.

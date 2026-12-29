@@ -10,7 +10,7 @@ from pathlib import Path
 
 CONFIG_IDS = ("A", "B", "C", "D", "E", "F", "G")
 DISCOVERY_MODES = ("auto", "forced")
-DEFAULT_BASELINE_REF = "f1b7e5db09737a1e9660c5f1f11814c728e6735f"
+DEFAULT_BASELINE_REF = "HEAD"
 
 MINIMAL_3_SKILL_MD = """---
 name: ning-stack-min3

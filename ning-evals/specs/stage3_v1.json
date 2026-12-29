@@ -1,7 +1,7 @@
 {
   "spec_version": 1,
   "name": "ning-stack-stage3-validation-v1",
-  "baseline_ref": "f1b7e5db09737a1e9660c5f1f11814c728e6735f",
+  "baseline_ref": "HEAD",
   "candidate_config": "G",
   "stages": [
     {

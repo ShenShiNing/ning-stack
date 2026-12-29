@@ -1,7 +1,7 @@
 {
   "spec_version": 1,
   "name": "ning-stack-minimal-ablation-v1",
-  "baseline_ref": "f1b7e5db09737a1e9660c5f1f11814c728e6735f",
+  "baseline_ref": "HEAD",
   "scoring": {
     "policy": "non_compensatory_hard_gates",
     "dimensions": [
@@ -44,7 +44,7 @@
     {
       "id": "D",
       "name": "frozen-pr9-full",
-      "description": "Frozen PR #9 baseline at f1b7e5db09737a1e9660c5f1f11814c728e6735f (SKILL.md + flows + methods + scripts)."
+      "description": "Current HEAD baseline (SKILL.md + flows + methods + scripts)."
     },
     {
       "id": "E",
