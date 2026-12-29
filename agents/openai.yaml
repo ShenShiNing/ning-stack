@@ -1,4 +1,4 @@
 interface:
   display_name: "ning-stack"
-  short_description: "High-stakes delivery, handoffs, design, review, and ning-learn"
-  default_prompt: "Use $ning-stack for PR/worktree delivery, R2 changes, multi-session handoffs, architecture/design, review, cleanup, or workflow improvement (skip for routine local R0/R1 edits)."
+  short_description: "Thin engineering control, decision anchors, handoffs, delivery, and ning-learn"
+  default_prompt: "Use $ning-stack for multi-turn handoffs, PR/worktree delivery, architectural/policy trade-offs, breaking migrations, R2 changes, review, cleanup, improvement, or codebase-grounded learning (skip for routine bounded single-file R0/R1 edits)."

@@ -8,10 +8,11 @@ Build complex things as simply as possible. Keep one owner accountable, agree on
 
 | Part | Role |
 | --- | --- |
-| Engineering methods | Investigation, diagnosis, domain and interface design, prototypes, specifications, testing, verification, review, architecture analysis, and continuity. Use them independently or together. |
+| Thin control plane & decision anchors | `SKILL.md` keeps execution light while anchoring decisions in repo-local principles, goals, empirical evidence, sensitive-surface approvals, and a single-agent cost brake. |
+| Engineering methods | Investigation, diagnosis, domain and interface design, prototypes, specifications, testing, verification, review, architecture analysis, and multi-turn continuity. Use them independently or together. |
 | Four workflows | Design, delivery, cleanup, and optimization compose the methods around an outcome and finish line. |
 | Executable tools | Zero-dependency structural linter (`scripts/lint.py`) and read-only GitHub PR gate (`scripts/gate.py`, `ready`/`queued`/`merged` modes). |
-| Project instructions | Supply product constraints, architecture, commands, model choices, permissions, and merge requirements. |
+| Project instructions | Supply product constraints, principles, goals, architecture, commands, model choices, permissions, and merge requirements repo-locally. |
 
 Matt's skills contribute decision clarity, deep modules, vertical slices, and behavior-focused tests. pstack contributes investigation, design exploration, blast-radius analysis, and structural correction. tstack contributes delivery finish lines, bounded review, PR supervision, and continuity. The [source map](docs/provenance.md) explains the adaptations.
 
@@ -35,7 +36,7 @@ Matt's skills contribute decision clarity, deep modules, vertical slices, and be
 
 ## Use a method or compose a workflow
 
-`SKILL.md` is the entrypoint for high-stakes delivery, R2 changes, multi-session handoffs, architecture/design, review, cleanup, and workflow improvement. Routine bounded R0/R1 local fixes can skip the stack or stay on its fast path without loading `delivery.md`, `investigation.md` (except after 2 failed fix attempts), or `evidence.md`; a focused review or read-only inquiry goes straight to its method, and multi-stage PR/R2 work loads a flow. Loading is conditional in all cases.
+`SKILL.md` is the entrypoint for multi-turn handoffs/compaction, PR/worktree/merge-queue delivery, architectural/policy trade-offs, breaking migrations, R2 changes, review, cleanup, and workflow improvement. Routine bounded single-file R0/R1 local edits can skip the stack or stay on its fast path without loading `delivery.md`, `continuity.md`, `investigation.md` (except after 2 failed fix attempts), or `evidence.md`; a focused review or read-only inquiry goes straight to its method, and multi-stage PR/R2 work loads a flow. Keep compact slices single-agent and load `continuity.md` only for multi-turn, compaction, external-wait, or multi-task work. Loading is conditional in all cases.
 
 Ask the agent to use ning-stack to investigate a decision, prototype a state model, review a diff, audit test value, or resume work. These requests do not require a delivery cycle. Shipping code, publishing artifacts, or changing external state still requires the corresponding authorization.
 

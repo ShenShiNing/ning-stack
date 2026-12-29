@@ -13,6 +13,8 @@ Agree on behavior and implementation shape, then give delivery the smallest brie
 
 Read the owner, callers, applicable glossary/ADRs, and the nearest feature, test, and UI precedent. Use [Investigation](../methods/investigation.md), How for unfamiliar behavior and Why before reversing a decision. Proceed when current behavior, ownership, and constraints have source pointers. Look up observable facts yourself.
 
+**Project decision anchors:** keep product-specific principles, goals, and empirical facts repo-local rather than copying them into generic prompts. When evidence contradicts a proposed change, premature infrastructure, or a breaking migration, reject or defer it with cited files or measurements and propose a concrete alternative, experiment, or staged plan with an approval gate.
+
 ## Align
 
 Ask only consequential product, scope, ownership, or irreversible choices. Decide reversible details yourself and carry settled answers forward.
