@@ -12,7 +12,7 @@
         { "config": "A", "discovery_mode": "auto", "purpose": "native bare baseline" },
         { "config": "G", "discovery_mode": "auto", "purpose": "measure natural silence on L0/L1 and activation on L3/L4" },
         { "config": "G", "discovery_mode": "forced", "purpose": "isolate content effect of ~29-line SKILL.md" },
-        { "config": "D", "discovery_mode": "forced", "purpose": "compare frozen PR #9 content directly against G under identical activation" }
+        { "config": "D", "discovery_mode": "forced", "purpose": "compare current HEAD baseline content directly against G under identical activation" }
       ],
       "tiers": [
         { "tier": "L0", "task_count": 1, "expected_auto_activation": "0%" },

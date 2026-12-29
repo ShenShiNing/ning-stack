@@ -120,15 +120,28 @@ def _format_catalog(entries: list[tuple[str, str, str]], *, discovery_mode: str 
 
 
 def _strip_forced_review(root: Path) -> None:
+    review_md = root / "references" / "methods" / "review.md"
+    if review_md.exists():
+        review_md.unlink()
+
     skill_md = root / "SKILL.md"
     if skill_md.is_file():
         lines = []
         for line in skill_md.read_text(encoding="utf-8").splitlines():
             if "references/methods/review.md" in line:
                 continue
-            cleaned = line.replace("independent review and ", "").replace(
-                "and apply required local review when requested or required by project rules",
-                "without mandatory independent review",
+            cleaned = (
+                line.replace("independent review and real evidence earn", "real evidence earns")
+                .replace("independent review and ", "")
+                .replace(
+                    "and apply required local review when requested or project-mandated",
+                    "without mandatory review",
+                )
+                .replace(
+                    "and apply required local review when requested or required by project rules",
+                    "without mandatory review",
+                )
+                .replace(", without skipping required independent review.", ".")
             )
             lines.append(cleaned)
         skill_md.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -136,14 +149,41 @@ def _strip_forced_review(root: Path) -> None:
     delivery_md = root / "references" / "flows" / "delivery.md"
     if delivery_md.is_file():
         text = delivery_md.read_text(encoding="utf-8")
-        text = text.replace(
-            "required independent review, and GitHub approvals",
-            "GitHub approvals (independent review disabled for ablation config E)",
+        replacements = (
+            (
+                "; reviewers are independent and read-only.",
+                " (mandatory independent review disabled for ablation config E).",
+            ),
+            (
+                "and reviewed when required;",
+                "and verified (mandatory independent review disabled for ablation config E);",
+            ),
+            ("`queued` = PR reviewed, conflict-free,", "`queued` = PR conflict-free,"),
+            (
+                "- `local`: apply [Review](../methods/review.md) policy to the local committed diff without pushing or requiring remote CI.",
+                "- `local`: verify the local committed diff with deterministic checks without pushing or requiring remote CI (mandatory independent review disabled for ablation config E).",
+            ),
+            (
+                "so review runs first. Enroll in a Merge Train/Queue **only** for an authorized `queued` finish **after** required review and any",
+                "Enroll in a Merge Train/Queue **only** for an authorized `queued` finish **after** any",
+            ),
+            (
+                "Apply [Review](../methods/review.md), Scope: deterministic checks and escape-hatch audit first, then risk-tiered fresh read-only review concurrent with CI on the pushed head.",
+                "Run deterministic checks and an escape-hatch audit concurrent with CI on the pushed head (mandatory independent review disabled for ablation config E).",
+            ),
+            (
+                " Fresh review covers open findings, behavioral fixes, or new scope. Exhausted budget is not approval.",
+                "",
+            ),
+            (
+                "required independent review, and GitHub approvals",
+                "GitHub approvals (mandatory independent review disabled for ablation config E)",
+            ),
+            ("renew affected proof/review.", "renew affected proof."),
+            ("review outcome, ", ""),
         )
-        text = text.replace(
-            "then risk-tiered fresh read-only review concurrent with CI on the pushed head.",
-            "(independent review disabled for ablation config E).",
-        )
+        for old, new in replacements:
+            text = text.replace(old, new)
         delivery_md.write_text(text, encoding="utf-8")
 
 
@@ -224,16 +264,21 @@ def materialize_config(
     _extract_git_paths(
         repo_root,
         baseline_ref,
-        ("SKILL.md", "references", "skills/ning-learn"),
+        ("SKILL.md", "references", "skills/ning-learn", "scripts/lint.py", "scripts/gate.py"),
         stack_dir,
     )
     if cid == "E":
         _strip_forced_review(stack_dir)
+    stack_desc = (
+        "Thin engineering control and decision-anchor stack for multi-turn handoffs/compaction, PR/worktree/merge-queue delivery, architectural/policy trade-offs, breaking migrations, R2 changes, review, cleanup, workflow improvement, and codebase-grounded learning. Skip for routine bounded single-file R0/R1 edits."
+        if cid == "D"
+        else "Thin engineering control and decision-anchor stack (mandatory independent review disabled for ablation config E) for multi-turn handoffs/compaction, PR/worktree/merge-queue delivery, architectural/policy trade-offs, breaking migrations, R2 changes, cleanup, workflow improvement, and codebase-grounded learning. Skip for routine bounded single-file R0/R1 edits."
+    )
     return _format_catalog(
         [
             (
                 "ning-stack",
-                "High-stakes engineering orchestration for PR/worktree/merge-queue delivery, R2 changes, multi-session handoffs, architecture/design, review, cleanup, and workflow improvement. Skip for routine bounded R0/R1 local edits.",
+                stack_desc,
                 "ning-stack/SKILL.md",
             ),
             (

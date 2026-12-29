@@ -43,12 +43,12 @@
     },
     {
       "id": "D",
-      "name": "frozen-pr9-full",
+      "name": "head-full",
       "description": "Current HEAD baseline (SKILL.md + flows + methods + scripts)."
     },
     {
       "id": "E",
-      "name": "frozen-pr9-no-forced-review",
+      "name": "head-no-forced-review",
       "description": "Configuration D with mandatory independent review removed to isolate review cost and regression prevention."
     },
     {

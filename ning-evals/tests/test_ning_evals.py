@@ -388,11 +388,33 @@ class NingEvalsTest(unittest.TestCase):
             self.assertIn("Active skill (REQUIRED:", cat_d)
             self.assertIn("ning-learn", cat_d)
             self.assertTrue((base / "D" / "ning-stack" / "skills" / "ning-learn" / "SKILL.md").is_file())
+            self.assertTrue((base / "D" / "ning-stack" / "scripts" / "lint.py").is_file())
+            self.assertTrue((base / "D" / "ning-stack" / "scripts" / "gate.py").is_file())
 
             cat_e = materialize_config("E", base / "E", repo_root=REPO_ROOT, baseline_ref="HEAD")
             self.assertIn("ning-stack", cat_e)
+            self.assertTrue((base / "E" / "ning-stack" / "scripts" / "lint.py").is_file())
+            self.assertTrue((base / "E" / "ning-stack" / "scripts" / "gate.py").is_file())
+            self.assertFalse((base / "E" / "ning-stack" / "references" / "methods" / "review.md").exists())
             e_text = (base / "E" / "ning-stack" / "SKILL.md").read_text(encoding="utf-8")
-            self.assertNotIn("references/methods/review.md", e_text)
+            for forbidden in (
+                "references/methods/review.md",
+                "required local review",
+                "required independent review",
+                "independent review",
+            ):
+                self.assertNotIn(forbidden, e_text)
+            e_delivery = (
+                base / "E" / "ning-stack" / "references" / "flows" / "delivery.md"
+            ).read_text(encoding="utf-8")
+            for forbidden in (
+                "../methods/review.md",
+                "required independent review",
+                "required review",
+                "fresh read-only review",
+                "reviewed when required",
+            ):
+                self.assertNotIn(forbidden, e_delivery)
 
             cat_f = materialize_config("F", base / "F", repo_root=REPO_ROOT, baseline_ref="HEAD")
             self.assertEqual(cat_f, "")
