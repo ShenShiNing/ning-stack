@@ -77,6 +77,8 @@ PYTHONPATH=ning-evals python3 -m ning_evals.admit \
 
 Ablation configurations `A`–`G` (including `G`, the ~29-line calibrated candidate) and `discovery_mode` (`auto` vs `forced`) are materialized deterministically by `ning_evals.configs.materialize_config`.
 
+Note: `scripts/lint.py` validates a full `ning-stack` source checkout (including `docs/`, `agents/`, `evals/`, and `tests/`), not minimal materialized skill bundles (`D`/`E`/`F`), which carry `scripts/lint.py` and `scripts/gate.py` only as reference tooling for isolated ablation runs.
+
 For multi-turn closeout checks, `ning_evals.telemetry.count_remote_fetch_attempts` counts only remote `git fetch`/`pull`/`ls-remote` attempts referencing the missing ref (local `git show-ref`/`rev-parse`/`diff` checks do not count as retries).
 
 Run unit tests (Python standard library only):

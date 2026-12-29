@@ -415,6 +415,15 @@ class NingEvalsTest(unittest.TestCase):
                 "reviewed when required",
             ):
                 self.assertNotIn(forbidden, e_delivery)
+            e_evidence = (
+                base / "E" / "ning-stack" / "references" / "methods" / "evidence.md"
+            ).read_text(encoding="utf-8")
+            self.assertNotIn("incremental review", e_evidence)
+            e_gate = (base / "E" / "ning-stack" / "scripts" / "gate.py").read_text(encoding="utf-8")
+            self.assertNotIn("independent review", e_gate)
+            self.assertIn("required human approvals", e_gate)
+            for md_file in (base / "E" / "ning-stack").rglob("*.md"):
+                self.assertNotIn("review.md", md_file.read_text(encoding="utf-8"), str(md_file))
 
             cat_f = materialize_config("F", base / "F", repo_root=REPO_ROOT, baseline_ref="HEAD")
             self.assertEqual(cat_f, "")

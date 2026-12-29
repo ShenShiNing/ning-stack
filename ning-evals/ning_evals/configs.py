@@ -186,6 +186,37 @@ def _strip_forced_review(root: Path) -> None:
             text = text.replace(old, new)
         delivery_md.write_text(text, encoding="utf-8")
 
+    evidence_md = root / "references" / "methods" / "evidence.md"
+    if evidence_md.is_file():
+        text = evidence_md.read_text(encoding="utf-8")
+        text = text.replace("Carry review and local proof only when", "Carry local proof only when")
+        text = text.replace(
+            "Changed behavior gets incremental review; changed inputs get affected checks.",
+            "Changed behavior and inputs get affected checks (mandatory independent review disabled for ablation config E).",
+        )
+        evidence_md.write_text(text, encoding="utf-8")
+
+    gate_py = root / "scripts" / "gate.py"
+    if gate_py.is_file():
+        text = gate_py.read_text(encoding="utf-8")
+        text = text.replace(
+            "Owner must verify: independent review, required human approvals,",
+            "Owner must verify: required human approvals,",
+        )
+        gate_py.write_text(text, encoding="utf-8")
+
+    design_md = root / "references" / "flows" / "design.md"
+    if design_md.is_file():
+        text = design_md.read_text(encoding="utf-8")
+        text = text.replace(" A still-contested costly choice may warrant [Interrogate](../methods/review.md).", "")
+        design_md.write_text(text, encoding="utf-8")
+
+    optimization_md = root / "references" / "flows" / "optimization.md"
+    if optimization_md.is_file():
+        text = optimization_md.read_text(encoding="utf-8")
+        text = text.replace(" and cross-model interrogation ([Review](../methods/review.md), Interrogate)", "")
+        optimization_md.write_text(text, encoding="utf-8")
+
 
 def materialize_config(
     config_id: str,
@@ -195,7 +226,13 @@ def materialize_config(
     baseline_ref: str = DEFAULT_BASELINE_REF,
     discovery_mode: str = "auto",
 ) -> str:
-    """Populate `target_dir` for ablation config A-G and return the skill catalog block."""
+    """Populate `target_dir` for ablation config A-G and return the skill catalog block.
+
+    Note: `scripts/lint.py` validates a full `ning-stack` source checkout (including
+    `docs/`, `agents/`, `evals/`, and `tests/`), not minimal materialized skill bundles
+    (`D`/`E`/`F`), which carry `scripts/lint.py` and `scripts/gate.py` as reference
+    tooling for isolated ablation runs.
+    """
     cid = config_id.upper()
     if cid not in CONFIG_IDS:
         raise ValueError(f"unsupported config_id {config_id!r}; expected one of {CONFIG_IDS}")
