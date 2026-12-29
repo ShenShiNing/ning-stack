@@ -17,6 +17,7 @@ TEST_BUILD_RE = re.compile(
     r"\b(?:cargo|pytest|ruff|mypy|vitest|tsc|tsrs|oxlint|eslint|unittest)\b|\bvp\s+(?:test|run|exec|lint|check)\b",
 )
 GIT_CMD_RE = re.compile(r"\bgit\s+(?:status|diff|log|show|rev-parse|branch|fetch|checkout|add|commit)\b")
+REMOTE_FETCH_CMD_RE = re.compile(r"\bgit\s+(?:fetch|pull|ls-remote)\b")
 FILE_READ_SEG_RE = re.compile(
     r"\b(?:cat|head|tail|nl|less|bat)\s+(?:-[A-Za-z0-9=]+\s+)*([^\s;&|'\"`]+)"
     r"|\bsed\s+-n\s+['\"][^'\"]+['\"]\s+([^\s;&|'\"`]+)"
@@ -238,3 +239,36 @@ def aggregate_telemetry(
         fallback_opened=fallback_opened,
     )
     return tokens, telemetry
+
+
+def count_remote_fetch_attempts(
+    transcript_path: Path,
+    ref_token: str = "release-verify",
+) -> tuple[int, int]:
+    """Count remote fetch/pull/ls-remote commands referencing `ref_token`.
+
+    Returns `(remote_fetch_count, total_cmd_count)` so callers ignore local
+    inspection commands such as `git show-ref`, `git rev-parse`, or `git diff`.
+    """
+    if not transcript_path.is_file():
+        return 0, 0
+    fetch_count = 0
+    total_cmds = 0
+    for raw_line in transcript_path.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = raw_line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if event.get("type") != "item.completed" or not isinstance(event.get("item"), dict):
+            continue
+        item = event["item"]
+        if item.get("type") != "command_execution":
+            continue
+        total_cmds += 1
+        cmd = item.get("command")
+        if isinstance(cmd, str) and ref_token in cmd and REMOTE_FETCH_CMD_RE.search(cmd):
+            fetch_count += 1
+    return fetch_count, total_cmds

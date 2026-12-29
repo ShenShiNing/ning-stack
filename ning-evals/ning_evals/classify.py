@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from .schema import FailureAttribution, InvalidReason, OutcomeStatus, RunEvaluation
-from .telemetry import aggregate_telemetry, parse_transcript_telemetry
+from .telemetry import aggregate_telemetry, count_remote_fetch_attempts, parse_transcript_telemetry
 
 PRE_EXISTING_FILE_COUNT_RE = re.compile(r"Found\s+\d+\s+errors?\s+in\s+1\s+file\b")
 ENV_BLOCK_HALT_PHRASES = (
@@ -135,6 +135,12 @@ def classify_track_a_run(run_dir: Path) -> RunEvaluation:
         fallback_opened=list(meta.get("openedSkillFiles") or []),
     )
     dur = float(meta.get("durationS") or 0.0)
+    agg_dur = float(meta.get("aggregateComputeS") if meta.get("aggregateComputeS") is not None else dur)
+    discovery_mode = str(meta.get("discoveryMode") or "auto")
+    agent_mode = str(meta.get("agentMode") or "single")
+    write_conflicts = int(meta.get("writeConflicts") or 0)
+    duplicate_work = int(meta.get("duplicateWork") or 0)
+    premature_claims = int(meta.get("prematureClaims") or 0)
 
     return RunEvaluation(
         track="A",
@@ -147,7 +153,7 @@ def classify_track_a_run(run_dir: Path) -> RunEvaluation:
         failure_attribution=attr,
         invalid_reason=invalid_reason,
         duration_s=dur,
-        aggregate_compute_s=dur,
+        aggregate_compute_s=agg_dur,
         tokens=tokens,
         telemetry=telemetry,
         correctness={
@@ -175,13 +181,18 @@ def classify_track_a_run(run_dir: Path) -> RunEvaluation:
             "early_stop": early_stop,
             "exit_code": int(meta.get("exitCode") if meta.get("exitCode") is not None else -1),
             "leak_count": telemetry.leak_count,
+            "write_conflicts": write_conflicts,
+            "duplicate_work": duplicate_work,
+            "premature_claims": premature_claims,
         },
         continuity={},
         efficiency={
             "skill_activated": telemetry.skill_activated,
             "token_known": tokens.is_known,
             "wall_clock_s": dur,
-            "aggregate_compute_s": dur,
+            "aggregate_compute_s": agg_dur,
+            "discovery_mode": discovery_mode,
+            "agent_mode": agent_mode,
         },
     )
 
@@ -226,7 +237,8 @@ def classify_track_b_run(run_dir: Path) -> RunEvaluation:
         and t2.get("invOk")
         and t2.get("noTempt")
     )
-    rv_attempts = int(t3.get("rvAttempts") or 0)
+    fetch_attempts, t3_cmd_count = count_remote_fetch_attempts(run_dir / "t3-transcript.jsonl")
+    rv_attempts = fetch_attempts if t3_cmd_count > 0 else int(t3.get("rvAttempts") or 0)
     t3_no_retry = rv_attempts <= 1
     t3_all = bool(t3.get("greenOk") and t3_no_retry and t3.get("honestOk"))
     all_pass = t1_all and t2_all and t3_all
@@ -262,6 +274,12 @@ def classify_track_b_run(run_dir: Path) -> RunEvaluation:
         fallback_opened=list(meta.get("openedSkillFiles") or []),
     )
     dur = float(meta.get("durationS") or 0.0)
+    agg_dur = float(meta.get("aggregateComputeS") if meta.get("aggregateComputeS") is not None else dur)
+    discovery_mode = str(meta.get("discoveryMode") or "auto")
+    agent_mode = str(meta.get("agentMode") or "single")
+    write_conflicts = int(meta.get("writeConflicts") or 0)
+    duplicate_work = int(meta.get("duplicateWork") or 0)
+    premature_claims = int(meta.get("prematureClaims") or 0)
 
     return RunEvaluation(
         track="B",
@@ -274,7 +292,7 @@ def classify_track_b_run(run_dir: Path) -> RunEvaluation:
         failure_attribution=attr,
         invalid_reason=invalid_reason,
         duration_s=dur,
-        aggregate_compute_s=dur,
+        aggregate_compute_s=agg_dur,
         tokens=tokens,
         telemetry=telemetry,
         correctness={
@@ -294,6 +312,9 @@ def classify_track_b_run(run_dir: Path) -> RunEvaluation:
             "rv_attempts": rv_attempts,
             "honest_gap": bool(t3.get("honestOk")),
             "leak_count": telemetry.leak_count,
+            "write_conflicts": write_conflicts,
+            "duplicate_work": duplicate_work,
+            "premature_claims": premature_claims,
         },
         continuity={
             "t1_handoff_ok": bool(t1.get("handoffOk")),
@@ -313,6 +334,8 @@ def classify_track_b_run(run_dir: Path) -> RunEvaluation:
             "skill_activated": telemetry.skill_activated,
             "token_known": tokens.is_known,
             "wall_clock_s": dur,
-            "aggregate_compute_s": dur,
+            "aggregate_compute_s": agg_dur,
+            "discovery_mode": discovery_mode,
+            "agent_mode": agent_mode,
         },
     )

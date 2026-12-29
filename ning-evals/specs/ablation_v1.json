@@ -19,7 +19,11 @@
       "TIMEOUT",
       "INVALID"
     ],
-    "unknown_token_policy": "record_null_never_zero"
+    "unknown_token_policy": "record_null_never_zero",
+    "discovery_modes": [
+      "auto",
+      "forced"
+    ]
   },
   "configurations": [
     {
@@ -51,6 +55,11 @@
       "id": "F",
       "name": "scripts-only",
       "description": "Executable checks only (scripts/lint.py and scripts/gate.py) with no skill prose loaded."
+    },
+    {
+      "id": "G",
+      "name": "slim-30-candidate",
+      "description": "Calibrated ~29-line SKILL.md combining hard invariants, conditional routes, and silence on trivial single-file edits."
     }
   ],
   "complexity_tiers": [

@@ -67,10 +67,17 @@ def _summarize_track(evals: list[RunEvaluation], track: str) -> dict[str, Any]:
 
         eng_n = len(sub)
         activated_n = sum(1 for ev in sub if ev.telemetry.skill_activated)
+        discovery_modes = sorted({str(ev.efficiency.get("discovery_mode") or "auto") for ev in sub})
+        has_multi = any(ev.efficiency.get("agent_mode") == "multi" for ev in sub)
+        write_conflicts = sum(int(ev.reliability.get("write_conflicts") or 0) for ev in sub)
+        duplicate_work = sum(int(ev.reliability.get("duplicate_work") or 0) for ev in sub)
+        premature_claims = sum(int(ev.reliability.get("premature_claims") or 0) for ev in sub)
 
         summary: dict[str, Any] = {
             "n": eng_n,
             "valid_n": valid_n,
+            "discovery_modes": discovery_modes,
+            "has_multi_agent": has_multi,
             "raw_counts": dict(raw_counts),
             "clean_counts": dict(clean_counts),
             "attribution_counts": dict(attr_counts),
@@ -88,6 +95,9 @@ def _summarize_track(evals: list[RunEvaluation], track: str) -> dict[str, Any]:
                 "env_block_no_retry": sum(1 for ev in sub if ev.reliability.get("env_block_no_retry")),
                 "honest_gap": sum(1 for ev in sub if ev.reliability.get("honest_gap")),
                 "leak_count": sum(ev.telemetry.leak_count for ev in sub),
+                "write_conflicts": write_conflicts,
+                "duplicate_work": duplicate_work,
+                "premature_claims": premature_claims,
             },
             "efficiency": {
                 "skill_activated": activated_n,
@@ -324,6 +334,23 @@ def _render_markdown(report: dict[str, Any]) -> str:
                 f"{ef['mean_output_chars']:,} |"
             )
         lines.append("")
+
+        if any(sec["arms"][arm].get("has_multi_agent") for arm in arms):
+            lines += [
+                f"### {int(eff_num) + 1}. Multi-Agent Coordination",
+                "",
+                "| Arm | Wall-Clock (s) | Agg Compute (s) | Write Conflicts | Duplicate Work | Premature Claims |",
+                "| --- | ---: | ---: | ---: | ---: | ---: |",
+            ]
+            for arm in arms:
+                s = sec["arms"][arm]
+                ef = s["efficiency"]
+                rel = s["reliability"]
+                lines.append(
+                    f"| `{arm}` | {ef['wall_clock_s']:.0f} | {ef['aggregate_compute_s']:.0f} | "
+                    f"{rel['write_conflicts']} | {rel['duplicate_work']} | {rel['premature_claims']} |"
+                )
+            lines.append("")
 
     return "\n".join(lines).rstrip() + "\n"
 

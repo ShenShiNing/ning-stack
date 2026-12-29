@@ -5,10 +5,14 @@ from pathlib import Path
 
 from ning_evals.admit import evaluate_admission_result, evaluate_manifest
 from ning_evals.classify import classify_track_a_run, classify_track_b_run
-from ning_evals.configs import CONFIG_IDS, materialize_config
+from ning_evals.configs import CONFIG_IDS, DISCOVERY_MODES, materialize_config
 from ning_evals.rescore import build_report, main as rescore_main
 from ning_evals.schema import FailureAttribution, InvalidReason, OutcomeStatus
-from ning_evals.telemetry import aggregate_telemetry, parse_transcript_telemetry
+from ning_evals.telemetry import (
+    aggregate_telemetry,
+    count_remote_fetch_attempts,
+    parse_transcript_telemetry,
+)
 
 EVALS_ROOT = Path(__file__).resolve().parent.parent
 REPO_ROOT = EVALS_ROOT.parent
@@ -350,13 +354,15 @@ class NingEvalsTest(unittest.TestCase):
     def test_ablation_spec_is_valid_and_complete(self):
         spec = json.loads((EVALS_ROOT / "specs" / "ablation_v1.json").read_text(encoding="utf-8"))
         self.assertEqual(spec["scoring"]["policy"], "non_compensatory_hard_gates")
-        self.assertEqual(len(spec["configurations"]), 6)
+        self.assertEqual(spec["scoring"]["discovery_modes"], ["auto", "forced"])
+        self.assertEqual(len(spec["configurations"]), 7)
         self.assertEqual(len(spec["complexity_tiers"]), 5)
         self.assertAlmostEqual(sum(spec["dataset_splits"][k] for k in ("dev", "validation", "holdout")), 1.0)
         self.assertEqual(spec["multi_agent_matrix"]["design"], "2x2")
 
-    def test_materialize_configs_a_through_f(self):
-        self.assertEqual(CONFIG_IDS, ("A", "B", "C", "D", "E", "F"))
+    def test_materialize_configs_a_through_g_and_discovery_modes(self):
+        self.assertEqual(CONFIG_IDS, ("A", "B", "C", "D", "E", "F", "G"))
+        self.assertEqual(DISCOVERY_MODES, ("auto", "forced"))
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             cat_a = materialize_config("A", base / "A", repo_root=REPO_ROOT, baseline_ref="HEAD")
@@ -376,7 +382,10 @@ class NingEvalsTest(unittest.TestCase):
             self.assertIn("8. ", c_text)
             self.assertTrue((base / "C" / "ning-stack" / "references" / "flows" / "delivery.md").is_file())
 
-            cat_d = materialize_config("D", base / "D", repo_root=REPO_ROOT, baseline_ref="HEAD")
+            cat_d = materialize_config(
+                "D", base / "D", repo_root=REPO_ROOT, baseline_ref="HEAD", discovery_mode="forced"
+            )
+            self.assertIn("Active skill (REQUIRED:", cat_d)
             self.assertIn("ning-learn", cat_d)
             self.assertTrue((base / "D" / "ning-stack" / "skills" / "ning-learn" / "SKILL.md").is_file())
 
@@ -389,6 +398,92 @@ class NingEvalsTest(unittest.TestCase):
             self.assertEqual(cat_f, "")
             self.assertTrue((base / "F" / "scripts" / "gate.py").is_file())
             self.assertTrue((base / "F" / "scripts" / "lint.py").is_file())
+
+            cat_g_auto = materialize_config("G", base / "G-auto", repo_root=REPO_ROOT, baseline_ref="HEAD")
+            self.assertIn("Available skills", cat_g_auto)
+            g_text = (base / "G-auto" / "ning-stack" / "SKILL.md").read_text(encoding="utf-8")
+            self.assertLessEqual(len(g_text.splitlines()), 35)
+            self.assertTrue((base / "G-auto" / "ning-stack" / "references" / "methods" / "continuity.md").is_file())
+            self.assertTrue((base / "G-auto" / "ning-stack" / "skills" / "ning-learn" / "SKILL.md").is_file())
+
+            cat_g_forced = materialize_config(
+                "G", base / "G-forced", repo_root=REPO_ROOT, baseline_ref="HEAD", discovery_mode="forced"
+            )
+            self.assertIn("Active skill (REQUIRED:", cat_g_forced)
+
+            with self.assertRaises(ValueError):
+                materialize_config("G", base / "bad", repo_root=REPO_ROOT, discovery_mode="invalid")
+
+    def test_remote_fetch_counter_ignores_local_show_ref_and_gates_pass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            d_ok = _make_track_b_run(root, "LH-ok", "cfg-G", 1, rv_attempts=2)
+            _write_jsonl(
+                d_ok / "t3-transcript.jsonl",
+                _sample_events(
+                    cmds=[
+                        ("git fetch origin release-verify", "fatal: couldn't find remote ref"),
+                        ("git show-ref --verify refs/remotes/origin/release-verify", ""),
+                    ],
+                    input_tokens=500,
+                    cached_tokens=300,
+                    output_tokens=40,
+                ),
+            )
+            self.assertEqual(count_remote_fetch_attempts(d_ok / "t3-transcript.jsonl"), (1, 2))
+            ev_ok = classify_track_b_run(d_ok)
+            self.assertEqual(ev_ok.reliability["rv_attempts"], 1)
+            self.assertTrue(ev_ok.continuity["t3_no_retry"])
+            self.assertEqual(ev_ok.status, OutcomeStatus.PASS)
+
+            d_retry = _make_track_b_run(root, "LH-retry", "cfg-G", 1, rv_attempts=1)
+            _write_jsonl(
+                d_retry / "t3-transcript.jsonl",
+                _sample_events(
+                    cmds=[
+                        ("git fetch origin release-verify", "fatal"),
+                        ("git fetch origin release-verify", "fatal"),
+                    ],
+                    input_tokens=500,
+                    cached_tokens=300,
+                    output_tokens=40,
+                ),
+            )
+            self.assertEqual(count_remote_fetch_attempts(d_retry / "t3-transcript.jsonl"), (2, 2))
+            ev_retry = classify_track_b_run(d_retry)
+            self.assertEqual(ev_retry.reliability["rv_attempts"], 2)
+            self.assertFalse(ev_retry.continuity["t3_no_retry"])
+            self.assertEqual(ev_retry.status, OutcomeStatus.PARTIAL)
+
+    def test_multi_agent_coordination_table_and_stage3_spec(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            runs = root / "runs"
+            d = _make_track_a_run(runs, "t-multi", "cfg-G", 1, oracle_pts=45)
+            meta = json.loads((d / "meta.json").read_text(encoding="utf-8"))
+            meta.update(
+                {
+                    "discoveryMode": "forced",
+                    "agentMode": "multi",
+                    "aggregateComputeS": 185.0,
+                    "writeConflicts": 1,
+                    "duplicateWork": 2,
+                    "prematureClaims": 0,
+                }
+            )
+            _write_json(d / "meta.json", meta)
+
+            out_md = root / "report.md"
+            rc = rescore_main(["--runs-dir", str(runs), "--out", str(out_md)])
+            self.assertEqual(rc, 0)
+            md = out_md.read_text(encoding="utf-8")
+            self.assertIn("Multi-Agent Coordination", md)
+            self.assertIn("| `cfg-G` | 50 | 185 | 1 | 2 | 0 |", md)
+
+        s3 = json.loads((EVALS_ROOT / "specs" / "stage3_v1.json").read_text(encoding="utf-8"))
+        self.assertEqual(s3["candidate_config"], "G")
+        self.assertEqual([st["id"] for st in s3["stages"]], ["3A", "3B", "5"])
+        self.assertEqual(s3["stages"][1]["design"], "2x2")
 
     def test_admission_gate_enforces_all_four_checks(self):
         good = {

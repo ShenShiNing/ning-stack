@@ -1,0 +1,59 @@
+{
+  "spec_version": 1,
+  "name": "ning-stack-stage3-validation-v1",
+  "baseline_ref": "f1b7e5db09737a1e9660c5f1f11814c728e6735f",
+  "candidate_config": "G",
+  "stages": [
+    {
+      "id": "3A",
+      "title": "L0/L1 Silence Canary and L3/L4 Controlled Validation",
+      "reps": 3,
+      "arms": [
+        { "config": "A", "discovery_mode": "auto", "purpose": "native bare baseline" },
+        { "config": "G", "discovery_mode": "auto", "purpose": "measure natural silence on L0/L1 and activation on L3/L4" },
+        { "config": "G", "discovery_mode": "forced", "purpose": "isolate content effect of ~29-line SKILL.md" },
+        { "config": "D", "discovery_mode": "forced", "purpose": "compare frozen PR #9 content directly against G under identical activation" }
+      ],
+      "tiers": [
+        { "tier": "L0", "task_count": 1, "expected_auto_activation": "0%" },
+        { "tier": "L1", "task_count": 1, "expected_auto_activation": "<=20%" },
+        { "tier": "L3", "task_count": 2, "focus": "concurrency, locking, transaction replay, and state invariants" },
+        { "tier": "L4", "task_count": 2, "focus": "3-turn compaction handoffs, mid-flight requirement changes, and remote-fetch env-blocker brake" }
+      ],
+      "metrics": [
+        "pass_rate_valid",
+        "skill_activation_rate",
+        "uncached_per_pass_known",
+        "output_per_pass_known",
+        "repeat_read_ratio",
+        "remote_fetch_attempts_only",
+        "wall_clock_s"
+      ]
+    },
+    {
+      "id": "3B",
+      "title": "2x2 Multi-Agent Coordination Control Experiment",
+      "design": "2x2",
+      "reps": 2,
+      "axes": {
+        "agent_mode": ["single_agent", "multi_agent"],
+        "control_mode": ["A_bare", "G_slim_30"]
+      },
+      "task_shape": "paired disjoint-module slices with one shared contract boundary and an unrelated refactor temptation",
+      "required_metrics": [
+        "pass_rate_valid",
+        "wall_clock_s",
+        "aggregate_compute_s",
+        "per_agent_token_usage",
+        "write_conflicts",
+        "duplicate_work",
+        "premature_claims"
+      ]
+    },
+    {
+      "id": "5",
+      "title": "Frozen Holdout Repositories",
+      "policy": "Reserve unseen repositories and task families; evaluate only once after the Stage-3 winner is frozen with zero further prompt edits."
+    }
+  ]
+}

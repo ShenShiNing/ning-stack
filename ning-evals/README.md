@@ -75,7 +75,9 @@ PYTHONPATH=ning-evals python3 -m ning_evals.admit \
   --out <path-to-admission.json>
 ```
 
-Ablation configurations `A`–`F` are materialized deterministically by `ning_evals.configs.materialize_config`.
+Ablation configurations `A`–`G` (including `G`, the ~29-line calibrated candidate) and `discovery_mode` (`auto` vs `forced`) are materialized deterministically by `ning_evals.configs.materialize_config`.
+
+For multi-turn closeout checks, `ning_evals.telemetry.count_remote_fetch_attempts` counts only remote `git fetch`/`pull`/`ls-remote` attempts referencing the missing ref (local `git show-ref`/`rev-parse`/`diff` checks do not count as retries).
 
 Run unit tests (Python standard library only):
 
@@ -83,4 +85,4 @@ Run unit tests (Python standard library only):
 PYTHONPATH=ning-evals python3 -m unittest discover -s ning-evals/tests -v
 ```
 
-See [specs/ablation_v1.json](specs/ablation_v1.json) for the minimal 6-arm ablation matrix, L0–L4 complexity tiers, and 2×2 multi-agent experiment design.
+See [specs/ablation_v1.json](specs/ablation_v1.json) for the minimal ablation matrix and [specs/stage3_v1.json](specs/stage3_v1.json) for Stage-3 L0/L1 silence canary, L3/L4 controlled validation (`auto` vs `forced`), `2×2` multi-agent design, and holdout policy.
