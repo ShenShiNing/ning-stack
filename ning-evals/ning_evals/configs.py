@@ -218,6 +218,35 @@ def _strip_forced_review(root: Path) -> None:
         optimization_md.write_text(text, encoding="utf-8")
 
 
+def _rewrite_source_checkout_links(root: Path) -> None:
+    skill_md = root / "SKILL.md"
+    if skill_md.is_file():
+        text = skill_md.read_text(encoding="utf-8")
+        text = text.replace(
+            "[source map](docs/provenance.md)",
+            "`docs/provenance.md` (source checkout only)",
+        )
+        skill_md.write_text(text, encoding="utf-8")
+
+    delivery_md = root / "references" / "flows" / "delivery.md"
+    if delivery_md.is_file():
+        text = delivery_md.read_text(encoding="utf-8")
+        text = text.replace(
+            "see [README](../../README.md#validate)",
+            "see `README.md#validate` in the source checkout",
+        )
+        delivery_md.write_text(text, encoding="utf-8")
+
+    improvement_md = root / "references" / "methods" / "improvement.md"
+    if improvement_md.is_file():
+        text = improvement_md.read_text(encoding="utf-8")
+        text = text.replace(
+            "replay the affected [behavior cases](../../evals/continuity.json) using the [evaluation procedure](../../evals/README.md)",
+            "replay the affected `evals/continuity.json` cases using `evals/README.md` in the source checkout",
+        )
+        improvement_md.write_text(text, encoding="utf-8")
+
+
 def materialize_config(
     config_id: str,
     target_dir: Path,
@@ -268,6 +297,7 @@ def materialize_config(
     if cid == "C":
         _extract_git_paths(repo_root, baseline_ref, ("references",), stack_dir)
         (stack_dir / "SKILL.md").write_text(MINIMAL_8_SKILL_MD, encoding="utf-8")
+        _rewrite_source_checkout_links(stack_dir)
         return _format_catalog(
             [
                 (
@@ -282,6 +312,7 @@ def materialize_config(
     if cid == "G":
         _extract_git_paths(repo_root, baseline_ref, ("references", "skills/ning-learn"), stack_dir)
         (stack_dir / "SKILL.md").write_text(SLIM_30_SKILL_MD, encoding="utf-8")
+        _rewrite_source_checkout_links(stack_dir)
         return _format_catalog(
             [
                 (
@@ -306,6 +337,7 @@ def materialize_config(
     )
     if cid == "E":
         _strip_forced_review(stack_dir)
+    _rewrite_source_checkout_links(stack_dir)
     stack_desc = (
         "Thin engineering control and decision-anchor stack for multi-turn handoffs/compaction, PR/worktree/merge-queue delivery, architectural/policy trade-offs, breaking migrations, R2 changes, review, cleanup, workflow improvement, and codebase-grounded learning. Skip for routine bounded single-file R0/R1 edits."
         if cid == "D"

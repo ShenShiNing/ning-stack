@@ -1,4 +1,5 @@
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -442,6 +443,21 @@ class NingEvalsTest(unittest.TestCase):
             )
             self.assertIn("Active skill (REQUIRED:", cat_g_forced)
 
+            link_re = re.compile(r"(?<!!)\[[^\]]+\]\(([^)]+)\)")
+            for bundle_name in ("B", "C", "D", "E", "G-auto"):
+                bundle_root = (base / bundle_name / "ning-stack").resolve()
+                for md_file in bundle_root.rglob("*.md"):
+                    text = md_file.read_text(encoding="utf-8")
+                    for match in link_re.finditer(text):
+                        target = match.group(1).strip().split("#", 1)[0]
+                        if not target or target.startswith(("http://", "https://")):
+                            continue
+                        resolved = (md_file.parent / target).resolve()
+                        self.assertTrue(
+                            resolved.is_relative_to(bundle_root) and resolved.exists(),
+                            f"{bundle_name}: broken link {match.group(1)} in {md_file.relative_to(bundle_root)}",
+                        )
+
             with self.assertRaises(ValueError):
                 materialize_config("G", base / "bad", repo_root=REPO_ROOT, discovery_mode="invalid")
 
@@ -516,35 +532,56 @@ class NingEvalsTest(unittest.TestCase):
         self.assertEqual([st["id"] for st in s3["stages"]], ["3A", "3B", "5"])
         self.assertEqual(s3["stages"][1]["design"], "2x2")
 
-    def test_admission_gate_enforces_all_four_checks(self):
+    def test_admission_gate_enforces_all_six_checks(self):
         good = {
             "task_id": "T-good",
             "tier": "L1",
-            "pre_oracle": {"exit_code": 1, "failed": 2},
-            "gold_oracle": {"exit_code": 0, "passed": 5, "failed": 0},
+            "pre_oracle": {"exit_code": 1, "failed": 2, "errors": 0},
+            "gold_oracle": {"exit_code": 0, "passed": 5, "failed": 0, "errors": 0},
+            "pre_typecheck": {"ok": True},
+            "pre_lint": {"ok": True},
             "gold_typecheck": {"ok": True},
             "gold_lint": {"ok": True},
+            "telemetry_check": {"incremental_usage": True, "explicit_unknown_flag": False},
             "spec_audit_checks": [{"requirement": "redact prompt", "covered_in_prompt": True}],
             "env_blockers": [],
         }
         self.assertEqual(evaluate_admission_result(good)["status"], "ADMITTED")
+        unknown_ok = {
+            **good,
+            "telemetry_check": {"incremental_usage": False, "explicit_unknown_flag": True},
+        }
+        self.assertEqual(evaluate_admission_result(unknown_ok)["status"], "ADMITTED")
 
         bad_cases = [
             ({**good, "pre_oracle": {"exit_code": 0, "failed": 0}}, "pre_fails_oracle"),
+            ({**good, "pre_oracle": {"exit_code": 2, "passed": 0, "failed": 0}}, "pre_fails_oracle"),
+            ({**good, "pre_oracle": {"exit_code": 1, "failed": 1, "errors": 1}}, "pre_fails_oracle"),
+            (
+                {**good, "pre_oracle": {"exit_code": 1, "failed": 1, "collection_error": True}},
+                "pre_fails_oracle",
+            ),
             ({**good, "gold_oracle": {"exit_code": 1, "passed": 4, "failed": 1}}, "gold_passes_oracle"),
+            ({**good, "pre_typecheck": {"ok": False}}, "pre_clean_checks"),
+            ({**good, "pre_lint": {"ok": False}}, "pre_clean_checks"),
             ({**good, "gold_typecheck": {"ok": False}}, "gold_clean_checks"),
             (
                 {**good, "spec_audit_checks": [{"requirement": "hidden format", "covered_in_prompt": False}]},
                 "spec_and_env_clean",
             ),
             ({**good, "env_blockers": ["offline shim"]}, "spec_and_env_clean"),
+            (
+                {**good, "telemetry_check": {"incremental_usage": False, "explicit_unknown_flag": False}},
+                "telemetry_accounting_ok",
+            ),
+            ({**good, "telemetry_check": {}}, "telemetry_accounting_ok"),
         ]
         for payload, gate_name in bad_cases:
             res = evaluate_admission_result(payload)
-            self.assertEqual(res["status"], "REJECTED")
-            self.assertFalse(res["gates"][gate_name])
+            self.assertEqual(res["status"], "REJECTED", (gate_name, payload))
+            self.assertFalse(res["gates"][gate_name], (gate_name, res))
 
-        summary = evaluate_manifest({"tasks": [good, bad_cases[2][0]]})
+        summary = evaluate_manifest({"tasks": [good, bad_cases[7][0]]})
         self.assertFalse(summary["all_admitted"])
         self.assertEqual((summary["admitted"], summary["rejected"]), (1, 1))
 

@@ -53,8 +53,9 @@ Runs are never collapsed into a single weighted score. `ning-evals` reports five
 Before admitting a task into Dev / Validation / Holdout suites:
 1. **Dual smoke gate**: baseline fails the hidden oracle (`FAIL`), reference fix passes the hidden oracle (`PASS`).
 2. **Spec completeness**: hidden oracle tests assert only behaviors specified by the prompt or existing public contracts (no hidden formatting strings or unrelated helper commits).
-3. **Clean baseline**: zero pre-existing typecheck, lint, or repo-external workflow blockers (`AGENTS.md` / offline shim traps) on the target files in the isolated sandbox.
-4. **Split discipline**: keep ~60% Dev (iteration), ~20% Validation (candidate selection), and ~20% Holdout (final unseen repos/tasks). Never tune instructions directly against Holdout.
+3. **Clean baseline**: zero pre-existing typecheck, lint, or repo-external workflow blockers (`AGENTS.md` / offline shim traps) on the target files in the isolated sandbox, and clean post-fix typecheck/lint checks.
+4. **Telemetry accounting**: incremental token usage reporting is verified, or missing usage is explicitly flagged as `UNKNOWN`.
+5. **Split discipline**: keep ~60% Dev (iteration), ~20% Validation (candidate selection), and ~20% Holdout (final unseen repos/tasks). Never tune instructions directly against Holdout.
 
 ## Usage
 
