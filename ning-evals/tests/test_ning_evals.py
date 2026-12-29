@@ -543,6 +543,40 @@ class NingEvalsTest(unittest.TestCase):
             )
             self.assertEqual(count_remote_fetch_attempts(t_cases), (6, 7))
 
+            for retry_cmd in (
+                "git fetch origin release-verify || timeout 30 git fetch origin release-verify",
+                "git fetch origin release-verify || { git fetch origin release-verify; }",
+                "git fetch origin release-verify || git -C repo#2 fetch origin release-verify",
+                "timeout 30 /bin/bash -lc 'git fetch origin release-verify || git fetch origin release-verify'",
+            ):
+                d_case = _make_track_b_run(root, "LH-wrap", "cfg-G", 1, rv_attempts=1)
+                _write_jsonl(
+                    d_case / "t3-transcript.jsonl",
+                    _sample_events(
+                        cmds=[(retry_cmd, "fatal")],
+                        input_tokens=500,
+                        cached_tokens=300,
+                        output_tokens=40,
+                    ),
+                )
+                self.assertEqual(count_remote_fetch_attempts(d_case / "t3-transcript.jsonl"), (2, 1), retry_cmd)
+                ev_case = classify_track_b_run(d_case)
+                self.assertEqual(ev_case.reliability["rv_attempts"], 2, retry_cmd)
+                self.assertFalse(ev_case.continuity["t3_no_retry"], retry_cmd)
+                self.assertEqual(ev_case.status, OutcomeStatus.PARTIAL, retry_cmd)
+
+            t_timeout_opts = root / "timeout-opts.jsonl"
+            _write_jsonl(
+                t_timeout_opts,
+                _sample_events(
+                    cmds=[("timeout --kill-after 5s -s TERM 30 git fetch origin release-verify", "")],
+                    input_tokens=100,
+                    cached_tokens=0,
+                    output_tokens=10,
+                ),
+            )
+            self.assertEqual(count_remote_fetch_attempts(t_timeout_opts), (1, 1))
+
             t_empty = root / "empty-usage.jsonl"
             _write_jsonl(t_empty, [{"type": "turn.completed", "usage": {}}])
             tok_empty, _ = parse_transcript_telemetry(t_empty)

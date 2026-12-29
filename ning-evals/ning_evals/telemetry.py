@@ -23,8 +23,10 @@ GIT_GLOBAL_VALUE_OPTS = frozenset(
     {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--exec-path"}
 )
 SHELL_PREFIX_KEYWORDS = frozenset(
-    {"!", "if", "then", "elif", "else", "do", "while", "until", "time", "command", "exec"}
+    {"!", "{", "if", "then", "elif", "else", "do", "while", "until", "time", "nohup", "command", "exec"}
 )
+ENV_VALUE_OPTS = frozenset({"-u", "--unset", "-C", "--chdir"})
+TIMEOUT_VALUE_OPTS = frozenset({"-k", "--kill-after", "-s", "--signal"})
 ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 FILE_READ_SEG_RE = re.compile(
     r"\b(?:cat|head|tail|nl|less|bat)\s+(?:-[A-Za-z0-9=]+\s+)*([^\s;&|'\"`]+)"
@@ -80,18 +82,61 @@ def _parse_usage(raw_usage: object) -> tuple[int, int, int] | None:
     return in_tok, cached_tok, out_tok
 
 
+def _skip_command_wrappers(tokens: list[str]) -> int:
+    idx = 0
+    while idx < len(tokens):
+        tok = tokens[idx]
+        base = Path(tok).name
+        if tok in SHELL_PREFIX_KEYWORDS or ENV_ASSIGN_RE.match(tok):
+            idx += 1
+            continue
+        if base == "env":
+            idx += 1
+            while idx < len(tokens):
+                env_tok = tokens[idx]
+                if env_tok == "--":
+                    idx += 1
+                    break
+                if env_tok in ENV_VALUE_OPTS:
+                    idx += 2
+                    continue
+                if env_tok.startswith("-") or ENV_ASSIGN_RE.match(env_tok):
+                    idx += 1
+                    continue
+                break
+            continue
+        if base == "timeout":
+            idx += 1
+            while idx < len(tokens) and tokens[idx].startswith("-"):
+                opt = tokens[idx]
+                if opt == "--":
+                    idx += 1
+                    break
+                if opt in TIMEOUT_VALUE_OPTS:
+                    idx += 2
+                    continue
+                idx += 1
+            if idx < len(tokens):
+                idx += 1
+            continue
+        break
+    return idx
+
+
 def _unwrap_shell_command(cmd: str) -> str:
     try:
-        tokens = shlex.split(cmd)
+        tokens = shlex.split(cmd, comments=False, posix=True)
     except ValueError:
         return cmd
+    idx = _skip_command_wrappers(tokens)
+    tail = tokens[idx:]
     if (
-        len(tokens) == 3
-        and Path(tokens[0]).name in {"sh", "bash", "zsh", "dash"}
-        and tokens[1].startswith("-")
-        and "c" in tokens[1]
+        len(tail) == 3
+        and Path(tail[0]).name in {"sh", "bash", "zsh", "dash"}
+        and tail[1].startswith("-")
+        and "c" in tail[1]
     ):
-        return tokens[2]
+        return tail[2]
     return cmd
 
 
@@ -176,25 +221,18 @@ def _split_shell_segments(cmd: str, *, _depth: int = 0) -> list[str]:
 
 
 def _is_remote_git_fetch_segment(seg: str, ref_token: str) -> bool:
-    cleaned = seg.strip().lstrip("(").rstrip(")").strip()
+    cleaned = seg.strip()
+    while cleaned.startswith("("):
+        cleaned = cleaned[1:].lstrip()
+    while cleaned.endswith(")") and cleaned.count(")") > cleaned.count("("):
+        cleaned = cleaned[:-1].rstrip()
     if not cleaned:
         return False
     try:
-        tokens = shlex.split(cleaned, comments=True, posix=True)
+        tokens = shlex.split(cleaned, comments=False, posix=True)
     except ValueError:
         return False
-    idx = 0
-    while idx < len(tokens):
-        tok = tokens[idx]
-        if tok in SHELL_PREFIX_KEYWORDS or ENV_ASSIGN_RE.match(tok):
-            idx += 1
-            continue
-        if tok == "env":
-            idx += 1
-            while idx < len(tokens) and (tokens[idx].startswith("-") or ENV_ASSIGN_RE.match(tokens[idx])):
-                idx += 1
-            continue
-        break
+    idx = _skip_command_wrappers(tokens)
     if idx >= len(tokens) or Path(tokens[idx]).name != "git":
         return False
     idx += 1
