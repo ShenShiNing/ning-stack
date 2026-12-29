@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import re
-import shlex
 from collections import Counter
 from pathlib import Path
 
@@ -27,7 +26,7 @@ SHELL_PREFIX_KEYWORDS = frozenset(
 )
 ENV_VALUE_OPTS = frozenset({"-u", "--unset", "-C", "--chdir"})
 TIMEOUT_VALUE_OPTS = frozenset({"-k", "--kill-after", "-s", "--signal"})
-REDIR_OPS = frozenset({">", ">>", "<", "<<", "<<<", "<>", ">&", "<&", "&>", "&>>"})
+REDIR_OPS_ORDERED = ("<<<", "&>>", ">>", "<<", "<>", ">&", "<&", "&>", ">|", ">", "<")
 ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 FILE_READ_SEG_RE = re.compile(
     r"\b(?:cat|head|tail|nl|less|bat)\s+(?:-[A-Za-z0-9=]+\s+)*([^\s;&|'\"`]+)"
@@ -128,22 +127,92 @@ def _skip_command_wrappers(tokens: list[str]) -> int:
 
 
 def _tokenize_shell_segment(cleaned: str) -> list[str] | None:
-    lex = shlex.shlex(cleaned, posix=True, punctuation_chars="<>&")
-    lex.whitespace_split = True
-    lex.commenters = ""
-    try:
-        raw_tokens = list(lex)
-    except ValueError:
-        return None
-    tokens: list[str] = []
+    items: list[tuple[str, bool]] = []
+    buf: list[str] = []
+    quote: str | None = None
+    has_token = False
     idx = 0
-    while idx < len(raw_tokens):
-        tok = raw_tokens[idx]
-        if tok in REDIR_OPS:
+    length = len(cleaned)
+
+    while idx < length:
+        ch = cleaned[idx]
+        if quote == "'":
+            if ch == "'":
+                quote = None
+            else:
+                buf.append(ch)
+            idx += 1
+            continue
+        if quote == '"':
+            if ch == '"':
+                quote = None
+                idx += 1
+                continue
+            if ch == "\\":
+                if idx + 1 >= length:
+                    return None
+                nxt = cleaned[idx + 1]
+                if nxt == "\n":
+                    pass
+                elif nxt in ('"', "\\", "$", "`"):
+                    buf.append(nxt)
+                else:
+                    buf.append("\\")
+                    buf.append(nxt)
+                idx += 2
+                continue
+            buf.append(ch)
+            idx += 1
+            continue
+        if ch == "\\":
+            if idx + 1 >= length:
+                return None
+            buf.append(cleaned[idx + 1])
+            has_token = True
             idx += 2
             continue
-        tokens.append(tok)
+        if ch in ("'", '"'):
+            quote = ch
+            has_token = True
+            idx += 1
+            continue
+        if ch.isspace():
+            if has_token:
+                items.append(("".join(buf), False))
+                buf = []
+                has_token = False
+            idx += 1
+            continue
+        matched_op = next((op for op in REDIR_OPS_ORDERED if cleaned.startswith(op, idx)), None)
+        if matched_op is not None:
+            if has_token:
+                items.append(("".join(buf), False))
+                buf = []
+                has_token = False
+            items.append((matched_op, True))
+            idx += len(matched_op)
+            continue
+        buf.append(ch)
+        has_token = True
         idx += 1
+
+    if quote is not None:
+        return None
+    if has_token:
+        items.append(("".join(buf), False))
+
+    tokens: list[str] = []
+    pos = 0
+    while pos < len(items):
+        word, is_op = items[pos]
+        if is_op:
+            if pos + 1 < len(items) and not items[pos + 1][1]:
+                pos += 2
+            else:
+                pos += 1
+            continue
+        tokens.append(word)
+        pos += 1
     return tokens
 
 
@@ -221,10 +290,14 @@ def _split_shell_segments(cmd: str, *, _depth: int = 0) -> list[str]:
                 idx += 2
                 continue
             if ch == "|":
-                seg = "".join(buf).strip()
-                if seg:
-                    segments.append(seg)
-                buf = []
+                if not (buf and buf[-1] == ">"):
+                    seg = "".join(buf).strip()
+                    if seg:
+                        segments.append(seg)
+                    buf = []
+                    idx += 1
+                    continue
+                buf.append(ch)
                 idx += 1
                 continue
             if not (buf and buf[-1] in (">", "<")) and not (idx + 1 < length and script[idx + 1] == ">"):
