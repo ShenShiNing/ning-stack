@@ -507,7 +507,7 @@ class NingEvalsTest(unittest.TestCase):
                 d_compound / "t3-transcript.jsonl",
                 _sample_events(
                     cmds=[
-                        ("git fetch origin release-verify || git fetch origin release-verify", "fatal"),
+                        ('git fetch origin release-verify || git -C "my repo" fetch origin release-verify', "fatal"),
                     ],
                     input_tokens=500,
                     cached_tokens=300,
@@ -527,14 +527,21 @@ class NingEvalsTest(unittest.TestCase):
                     cmds=[
                         ("/bin/bash -lc 'git fetch origin release-verify; git ls-remote origin release-verify'", ""),
                         ("git show-ref release-verify && git fetch origin main", ""),
-                        ("git -C repo fetch origin release-verify && git fetch origin main", ""),
+                        ('git --no-pager -C "my repo" fetch origin release-verify && git fetch origin main', ""),
+                        ('git fetch origin release-verify; echo "git fetch origin release-verify"', ""),
+                        ("# git fetch origin release-verify || git fetch origin release-verify", ""),
+                        ("git fetch origin main # release-verify || git fetch origin release-verify", ""),
+                        (
+                            "cd repo && /bin/bash -lc 'git fetch origin release-verify || git -c http.sslVerify=false fetch origin release-verify'",
+                            "",
+                        ),
                     ],
                     input_tokens=100,
                     cached_tokens=0,
                     output_tokens=10,
                 ),
             )
-            self.assertEqual(count_remote_fetch_attempts(t_cases), (3, 3))
+            self.assertEqual(count_remote_fetch_attempts(t_cases), (6, 7))
 
             t_empty = root / "empty-usage.jsonl"
             _write_jsonl(t_empty, [{"type": "turn.completed", "usage": {}}])

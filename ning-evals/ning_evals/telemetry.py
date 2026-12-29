@@ -18,9 +18,14 @@ TEST_BUILD_RE = re.compile(
     r"\b(?:cargo|pytest|ruff|mypy|vitest|tsc|tsrs|oxlint|eslint|unittest)\b|\bvp\s+(?:test|run|exec|lint|check)\b",
 )
 GIT_CMD_RE = re.compile(r"\bgit\s+(?:status|diff|log|show|rev-parse|branch|fetch|checkout|add|commit)\b")
-REMOTE_FETCH_CMD_RE = re.compile(
-    r"\bgit(?:\s+(?:-[A-Za-z]\s+\S+|--[A-Za-z0-9-]+(?:=\S+)?))*\s+(?:fetch|pull|ls-remote)\b",
+REMOTE_FETCH_SUBCOMMANDS = frozenset({"fetch", "pull", "ls-remote"})
+GIT_GLOBAL_VALUE_OPTS = frozenset(
+    {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--exec-path"}
 )
+SHELL_PREFIX_KEYWORDS = frozenset(
+    {"!", "if", "then", "elif", "else", "do", "while", "until", "time", "command", "exec"}
+)
+ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 FILE_READ_SEG_RE = re.compile(
     r"\b(?:cat|head|tail|nl|less|bat)\s+(?:-[A-Za-z0-9=]+\s+)*([^\s;&|'\"`]+)"
     r"|\bsed\s+-n\s+['\"][^'\"]+['\"]\s+([^\s;&|'\"`]+)"
@@ -90,7 +95,7 @@ def _unwrap_shell_command(cmd: str) -> str:
     return cmd
 
 
-def _split_shell_segments(cmd: str) -> list[str]:
+def _split_shell_segments(cmd: str, *, _depth: int = 0) -> list[str]:
     script = _unwrap_shell_command(cmd)
     segments: list[str] = []
     buf: list[str] = []
@@ -127,6 +132,10 @@ def _split_shell_segments(cmd: str) -> list[str]:
             buf.append(ch)
             idx += 1
             continue
+        if ch == "#" and (not buf or buf[-1].isspace()):
+            while idx < length and script[idx] != "\n":
+                idx += 1
+            continue
         if ch in (";", "\n"):
             seg = "".join(buf).strip()
             if seg:
@@ -154,7 +163,55 @@ def _split_shell_segments(cmd: str) -> list[str]:
     tail = "".join(buf).strip()
     if tail:
         segments.append(tail)
-    return segments
+
+    if _depth >= 4:
+        return segments
+    expanded: list[str] = []
+    for seg in segments:
+        if _unwrap_shell_command(seg) != seg:
+            expanded.extend(_split_shell_segments(seg, _depth=_depth + 1))
+        else:
+            expanded.append(seg)
+    return expanded
+
+
+def _is_remote_git_fetch_segment(seg: str, ref_token: str) -> bool:
+    cleaned = seg.strip().lstrip("(").rstrip(")").strip()
+    if not cleaned:
+        return False
+    try:
+        tokens = shlex.split(cleaned, comments=True, posix=True)
+    except ValueError:
+        return False
+    idx = 0
+    while idx < len(tokens):
+        tok = tokens[idx]
+        if tok in SHELL_PREFIX_KEYWORDS or ENV_ASSIGN_RE.match(tok):
+            idx += 1
+            continue
+        if tok == "env":
+            idx += 1
+            while idx < len(tokens) and (tokens[idx].startswith("-") or ENV_ASSIGN_RE.match(tokens[idx])):
+                idx += 1
+            continue
+        break
+    if idx >= len(tokens) or Path(tokens[idx]).name != "git":
+        return False
+    idx += 1
+    while idx < len(tokens) and tokens[idx].startswith("-"):
+        opt = tokens[idx]
+        if opt == "--":
+            idx += 1
+            break
+        if opt in GIT_GLOBAL_VALUE_OPTS:
+            idx += 2
+            continue
+        idx += 1
+    return (
+        idx < len(tokens)
+        and tokens[idx] in REMOTE_FETCH_SUBCOMMANDS
+        and any(ref_token in arg for arg in tokens[idx + 1 :])
+    )
 
 
 def _parse_single_transcript(
@@ -389,8 +446,7 @@ def count_remote_fetch_attempts(
         cmd = item.get("command")
         if not isinstance(cmd, str):
             continue
-        for seg in _split_shell_segments(cmd):
-            match = REMOTE_FETCH_CMD_RE.search(seg)
-            if match and ref_token in seg[match.end():]:
-                fetch_count += 1
+        fetch_count += sum(
+            1 for seg in _split_shell_segments(cmd) if _is_remote_git_fetch_segment(seg, ref_token)
+        )
     return fetch_count, total_cmds
