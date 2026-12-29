@@ -4,7 +4,14 @@ One independent reviewer per round, fresh and read-only, on the user/project mod
 
 ## Scope
 
-Size review to semantic risk. Meaning-preserving prose repairs (spelling, formatting, and links) may skip independent review unless the user or project requires it; report the exemption and scoped checks. Instructions, skills, contracts, and operating procedures that change decisions or behavior still require review, even in Markdown. A small semantic change needs one focused review, not a panel or a required number of rounds.
+Review runs in two layers so agents focus on semantic risks tools miss:
+
+- **Layer 1 — Deterministic pre-audit (always first):** run project lint, typecheck, invariants, unused-export checks, and API/schema snapshot diffs, plus an escape-hatch audit of the diff. Any newly added inline lint disable, `@ts-ignore`/`@ts-expect-error`, unsafe cast, `test.skip`/`test.only`, allowlist expansion, or weakened assertion/acceptance criterion is a **blocker** unless explicitly authorized.
+- **Layer 2 — Risk-tiered LLM review:**
+  - *Meaning-preserving prose repairs* (spelling, formatting, links) may skip independent review unless user or project rules require it; report the exemption and scoped checks.
+  - *Low-risk bounded changes* already covered by Layer 1 checks and behavior tests need at most one focused review (or follow project exemption rules).
+  - *Medium-risk changes* (cross-module wiring, state machines, shared UI interactions, semantic edits to instructions/skills/procedures) get one fresh independent review focused on semantics, edge cases, state ownership, and cross-entry parity.
+  - *High-risk changes* (auth/RBAC, migrations, concurrency/transactions, shared/upstream boundaries, irreversible refactors) get cross-family review plus executable counterexamples or [Interrogate](#interrogate).
 
 ## Standard round
 
@@ -20,7 +27,7 @@ T1 [blocker|should|nit] [introduced|pre-existing|newly reachable] file:line — 
 
 Every finding names a concrete trigger and consequence, supported by a source path, violated constraint, or executable reproduction. Mark a pre-existing defect made reachable or more harmful by this change as newly reachable and explain the interaction. Group the same failure class across affected locations in one finding so the owner can fix it together. Report unrelated pre-existing defects as follow-ups rather than attributing them to the patch.
 
-Standards include correctness and the project's documented rules. Skip what tooling already enforces and omit pure style preferences unless requested; label design judgements and show their concrete cost or violated constraint. Look for unnecessary tests, comments, compatibility, guards, and abstraction; assess names, duplication, coupling, scattered ownership, and shallow pass-through modules against current needs. State the finding count and say plainly when there is nothing to fix; zero findings is a valid result.
+Standards include correctness and the project's documented rules. Skip what tooling already enforces and omit pure style preferences unless requested; label design judgements and show their concrete cost or violated constraint. Check for escape hatches, checklist inflation (full-scope items marked done from samples or mocks; require unavailable environments and untested scope to be recorded explicitly as open gaps), unnecessary tests, narration comments that restate code or flow, compatibility, guards, and abstraction; assess names, duplication, coupling, scattered ownership, and shallow pass-through modules against current needs. State the finding count and say plainly when there is nothing to fix; zero findings is a valid result.
 
 Severity follows impact on valid behavior, not frequency: **blocker** breaks the intended case or reachable security, authorization, data integrity, concurrency, or resource safety; **should** is a real bug valid callers can hit; **nit** is style, speculative hardening, or minor cost.
 

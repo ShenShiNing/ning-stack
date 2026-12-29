@@ -4,7 +4,7 @@ Read the section for the transition at hand. Reuse existing artifacts rather tha
 
 ## Continue
 
-For multi-task or multi-session work, keep remaining outcomes, blocking dependencies, owners, worker handles, and evidence pointers in existing progress records. Refer to the runtime's live task state rather than copying it into a second registry. Give bounded execution tasks an outcome they can finish; the request owner keeps whole-goal acceptance and cross-task decisions.
+For multi-task or multi-session work, keep remaining outcomes, blocking dependencies, owners, worker handles, and evidence pointers in existing progress records. When running parallel waves, state the **write-path partition**, **merge order and freeze window**, **shared heavy-resource budget** (databases, containers, emulators, CI runner memory), and **per-slice approval tier** ([sensitive-surface gate](../../SKILL.md#shared-decisions)). Refer to the runtime's live task state rather than copying it into a second registry. Give bounded execution tasks an outcome they can finish; the request owner keeps whole-goal acceptance and cross-task decisions.
 
 After a result or context recovery, reconcile what is ready, active, returned but unaccepted, accepted, or blocked. A completed run is a returned result; accept its outcome only after checking the artifact and required proof. Tests or other checks still running remain pending work with an owner and a recoverable handle.
 
@@ -12,11 +12,9 @@ Before waiting or closing out, account for every unfinished outcome. Continue au
 
 For each external wait, verify the supported resume trigger and who receives its result before claiming automatic continuation. An ended runner is not a subscription. If no supported trigger exists, report the exact pending condition, manual resume action, and automatic-continuation gap; keep independent work moving where permitted. Scheduling, polling, and recovery actions retain their existing authorization limits.
 
-## Decision trail
+## Decision notes
 
-Use existing progress notes for decisions and evidence pointers. When an append-only or measured record is useful, `scripts/trail.py` writes TSV: `run-start`, `note`, and `run-end`. Timing spans use [Learning](learning.md), Timing.
-
-In a trail, log consequential forks, verified units, pivots/reverts, and blockers, not every action. Append corrections; each new session or owner starts a new run naming inherited runs. Keep logs outside the repo in the project's artifact location. Before handoff, confirm entries describe real actions and evidence resolves. A trail preserves context; it does not establish correctness by itself.
+Use existing progress notes for decisions and evidence pointers. When an append-only record helps across long sessions, keep a plain note outside the repo logging consequential forks, verified units, pivots/reverts, and blockers—not every action. Append corrections; each new session or owner names inherited notes. Before handoff, confirm entries describe real actions and evidence resolves. Notes preserve context; they do not establish correctness by themselves.
 
 ## Pause and Handoff
 
@@ -36,7 +34,7 @@ Read the original request, PR/thread, findings, later corrections, and actual co
 
 For a replacement PR, import original commits and add fixes separately; honor an explicitly requested in-place or stacked continuation. Preserve authorship and co-author trailers, credit contributors and link the original, retaining verified human credit through a squash. Do not alter or close the original without authorization.
 
-Check the current base and competing work as in Modernize. Independently verify the original failure and relevant workflows, then resume [Delivery](../delivery.md) at Stage 1. Report inherited, changed, verified, and credited work.
+Check the current base and competing work as in Modernize. Independently verify the original failure and relevant workflows, then resume [Delivery](../flows/delivery.md). Report inherited, changed, verified, and credited work.
 
 ## Modernize
 

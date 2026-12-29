@@ -31,13 +31,14 @@ sys.exit(answer["code"])
 """
 
 
-def view(head=HEAD, state="OPEN", draft=False, auto=None, mergeable="MERGEABLE", review=None):
+def view(head=HEAD, state="OPEN", draft=False, auto=None, mergeable="MERGEABLE", review=None, labels=None):
     return {
         "match": "pr view",
         "code": 0,
         "stdout": json.dumps(
             {"headRefOid": head, "state": state, "isDraft": draft, "autoMergeRequest": auto,
-             "baseRefName": "main", "mergeable": mergeable, "reviewDecision": review}
+             "baseRefName": "main", "mergeable": mergeable, "reviewDecision": review,
+             "labels": [{"name": name} for name in (labels or [])]}
         ),
         "stderr": "",
     }
@@ -146,7 +147,8 @@ class Gate(unittest.TestCase):
                 self.assertIn("Checked:", result.stdout)
                 outstanding = result.stdout.split("Owner must verify:", 1)[1]
                 for condition in ("independent review", "required human approvals", "unresolved findings",
-                                  "authorization", "queue state", "base interactions", "final pinned merge"):
+                                  "authorization", "queue state", "base interactions",
+                                  "skipped/fast-only check scope", "final pinned merge"):
                     self.assertIn(condition, outstanding)
 
     def test_missing_or_invalid_gate_states_fail_closed(self):
@@ -273,6 +275,133 @@ class Gate(unittest.TestCase):
     def test_auto_merge_enabled_between_snapshots_fails_ready(self):
         on = {"enabledBy": {"login": "x"}}
         self.fails([view(), required([row("build")]), view(auto=on)], "auto-merge")
+
+    def test_missing_or_invalid_labels_fail_closed(self):
+        for invalid in ("missing", None, "train:queue", [{}], [{"name": ""}], [{"name": 42}]):
+            with self.subTest(invalid=invalid):
+                answer = view()
+                body = json.loads(answer["stdout"])
+                if invalid == "missing":
+                    del body["labels"]
+                else:
+                    body["labels"] = invalid
+                answer["stdout"] = json.dumps(body)
+                self.fails([answer, required([row("build")]), view()], "labels")
+
+    def test_require_label_checks_both_snapshots(self):
+        queued = view(labels=["train:queue"])
+        plain = view(labels=[])
+        result, _ = self.gate(
+            [queued, required([row("build")]), queued],
+            "--require-label", "train:queue",
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("required labels", result.stdout)
+        for views in ([plain, queued], [queued, plain]):
+            with self.subTest(views=views):
+                self.fails([views[0], required([row("build")]), views[1]],
+                           "train:queue", "--require-label", "train:queue")
+
+    def test_missing_or_invalid_auto_merge_request_fails_closed(self):
+        for finish in ("ready", "queued"):
+            for invalid in ("missing", False, True, {}, [], "on", 1):
+                with self.subTest(finish=finish, invalid=invalid):
+                    answer = view()
+                    body = json.loads(answer["stdout"])
+                    if invalid == "missing":
+                        del body["autoMergeRequest"]
+                    else:
+                        body["autoMergeRequest"] = invalid
+                    answer["stdout"] = json.dumps(body)
+                    self.fails([answer, required([row("build")]), view()],
+                               "autoMergeRequest", finish=finish)
+
+    def test_queued_finish_allows_recognized_incomplete_and_pass_states(self):
+        queued = view(labels=["train:queue"])
+        for rows, code in [
+            ([], 0),
+            ([row("build", "pass", "SUCCESS")], 0),
+            ([row("build", "pending", "IN_PROGRESS")], 8),
+            ([row("build", "pending", "QUEUED")], 8),
+            ([row("build", "pending", "STALE")], 8),
+            ([row("build", "skipping", "SKIPPED")], 0),
+            ([row("build", "skipping", "NEUTRAL")], 0),
+        ]:
+            with self.subTest(rows=rows):
+                result, _ = self.gate(
+                    [queued, required(rows, code), queued],
+                    "--require-label", "train:queue",
+                    finish="queued",
+                    policy=["build", "never-reported"],
+                )
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("queue enrollment", result.stdout)
+                self.assertIn("required labels", result.stdout)
+
+    def test_queued_finish_rejects_unknown_or_contradictory_check_states(self):
+        queued = view(labels=["train:queue"])
+        for entry, code in [
+            (row("build", "unknown", "FAILURE"), 1),
+            (row("build", "pending", "FAILURE"), 1),
+            (row("build", "pass", "FAILURE"), 1),
+            (row("build", "skipping", "ERROR"), 1),
+            (row("", "pass", "SUCCESS"), 0),
+        ]:
+            with self.subTest(entry=entry):
+                self.fails([queued, required([entry], code), queued],
+                           "check", "--require-label", "train:queue", finish="queued")
+
+    def test_nonzero_exit_with_empty_json_array_fails_closed(self):
+        queued = view(labels=["train:queue"])
+        for code in (1, 8):
+            empty = {"match": "--required", "code": code, "stdout": "[]", "stderr": "unexpected failure"}
+            for finish, views, extra in [
+                ("queued", [queued, queued], ("--require-label", "train:queue")),
+                ("ready", [view(), view()], ("--allow-no-checks",)),
+                ("merged", [view(), view()], ("--allow-no-checks",)),
+            ]:
+                with self.subTest(code=code, finish=finish):
+                    self.fails([views[0], empty, views[1]], f"exited {code} with empty results",
+                               *extra, finish=finish)
+        no_req_json = {"match": "--required", "code": 1, "stdout": "[]",
+                       "stderr": "no required checks reported on the 'feature' branch\n"}
+        self.passes([queued, no_req_json, queued], "--require-label", "train:queue", finish="queued")
+        self.passes([view(), no_req_json, view()], "--allow-no-checks", finish="ready")
+
+    def test_queued_finish_accepts_auto_merge_without_label(self):
+        on = {"enabledBy": {"login": "x"}}
+        self.passes([view(auto=on), NO_REQUIRED, view(auto=on)], finish="queued", policy=["build"])
+
+    def test_queued_finish_requires_label_or_auto_merge_in_both_snapshots(self):
+        on = {"enabledBy": {"login": "x"}}
+        plain = view()
+        self.fails([plain, NO_REQUIRED, plain], "queued finish requires", finish="queued")
+        for views in ([plain, view(auto=on)], [view(auto=on), plain]):
+            with self.subTest(views=views):
+                self.fails([views[0], NO_REQUIRED, views[1]], "queued finish requires", finish="queued")
+
+    def test_queued_finish_still_blocks_failures_and_named_checks_and_pr_state(self):
+        queued = view(labels=["train:queue"])
+        for bucket, state in [("fail", "FAILURE"), ("cancel", "CANCELLED")]:
+            with self.subTest(bucket=bucket):
+                self.fails([queued, required([row("build", bucket, state)], 1), queued],
+                           "build", "--require-label", "train:queue", finish="queued")
+        self.fails([queued, required([{"name": "build"}]), queued],
+                   "build", "--require-label", "train:queue", finish="queued")
+        self.fails([queued, NO_REQUIRED, all_checks([]), queued],
+                   "fast-gate", "--require-label", "train:queue", "--require-check", "fast-gate", finish="queued")
+        self.fails([queued, NO_REQUIRED, all_checks([row("fast-gate", "fail", "FAILURE")], 1), queued],
+                   "fast-gate", "--require-label", "train:queue", "--require-check", "fast-gate", finish="queued")
+        self.fails([view(draft=True, labels=["train:queue"]), NO_REQUIRED, view(draft=True, labels=["train:queue"])],
+                   "draft", "--require-label", "train:queue", finish="queued")
+        self.fails([view(state="CLOSED", labels=["train:queue"]), NO_REQUIRED, view(state="CLOSED", labels=["train:queue"])],
+                   "open", "--require-label", "train:queue", finish="queued")
+        self.fails([view(mergeable="CONFLICTING", labels=["train:queue"]), NO_REQUIRED, view(mergeable="CONFLICTING", labels=["train:queue"])],
+                   "CONFLICTING", "--require-label", "train:queue", finish="queued")
+        self.fails([view(review="CHANGES_REQUESTED", labels=["train:queue"]), NO_REQUIRED, view(review="CHANGES_REQUESTED", labels=["train:queue"])],
+                   "CHANGES_REQUESTED", "--require-label", "train:queue", finish="queued")
+        self.fails([queued, NO_REQUIRED, view(head=OTHER, labels=["train:queue"])],
+                   "head", "--require-label", "train:queue", finish="queued")
 
 
 if __name__ == "__main__":

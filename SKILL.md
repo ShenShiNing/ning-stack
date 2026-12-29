@@ -1,47 +1,48 @@
 ---
 name: ning-stack
-description: Compose engineering methods for investigation, design, delivery, review, verification, cleanup, architecture, and handoffs.
+description: Thin engineering control and decision-anchor stack for multi-turn handoffs/compaction, PR/worktree/merge-queue delivery, architectural/policy trade-offs, breaking migrations, R2 changes (auth, migrations, concurrency, persistence, shared contracts), review, cleanup, workflow improvement, and codebase-grounded learning. Skip for routine bounded single-file R0/R1 edits already governed by project lint, types, and tests.
 ---
 
 # ning-stack
 
-Build complex things as simply as possible. One owner carries each outcome; independent review and evidence earn the finish.
+Orchestrate finish lines, decision anchors, and hard invariants—not step-by-step choreography. Let the model choose how to read, debug, and implement within project tooling. One owner carries each outcome; independent review and real evidence earn the finish.
 
-Use a method for a focused request or combine the four flows for end-to-end work. Execution, delegation, and monitoring follow the active environment.
+## Authority and project rules
 
-## Project rules
-
-Read the project's `AGENTS.md` / `CLAUDE.md` and the references relevant to this task. They supply product constraints, design authority, architecture, safe environments, commands, model roles, and merge policy.
-
-Apply harness and tool rules, then the user's task instructions, then project rules, then this stack. Identify a conflict when it changes the route. Existing authorization carries forward; this skill grants none. Optional project preferences belong in a short `ning-stack` section of `AGENTS.md`.
+Order: harness and tool rules → task instructions → project `AGENTS.md` / `CLAUDE.md` and repo-local facts, principles, and goals → this stack. Surface conflicts that change the route. Existing authorization carries forward; this skill grants none. Optional preferences live in a short `ning-stack` section of `AGENTS.md`.
 
 ## Route
 
-Choose by the requested outcome. Read a method directly for a focused request; load a flow for end-to-end work and follow only its relevant pointers.
+Load only the method or flow relevant to the current task.
 
 | Request | Read |
 | --- | --- |
-| Explain or investigate a question | [Investigation](references/methods/investigation.md); answer read-only |
-| Review a diff or assess a contested decision | [Review](references/methods/review.md); read-only |
-| Assess tests, blast radius, measurement, or reusable proof | [Evidence](references/methods/evidence.md) |
-| Prototype an unsettled behavior or interface | [Design, Prototype](references/design.md#prototype) |
-| Decide a new capability's behavior | [Design](references/design.md) |
-| Ship a feature, fix, refactor, or PR | [Delivery](references/delivery.md) |
-| Remove dead code, stale comments, excess tests, or other debt | [Cleanup](references/cleanup.md) |
-| Reassess logical or physical architecture | [Optimization](references/optimization.md) |
-| Coordinate multi-task work, resume, hand off, take over, or triage a backlog | [Continuity](references/methods/continuity.md) |
-| Diagnose workflow friction or measure delivery | [Learning](references/methods/learning.md) |
+| Read-only codebase/history explanation, or bug diagnosis after 2 failed attempts | [Investigation](references/methods/investigation.md); read-only unless diagnosing an authorized fix |
+| Review a diff or contested decision | [Review](references/methods/review.md); read-only |
+| Assess R2 blast radius, benchmarks, evidence reuse, or verification harnesses | [Evidence](references/methods/evidence.md) |
+| Prototype an unsettled behavior or interface | [Design, Prototype](references/flows/design.md#prototype) |
+| Decide a new capability's behavior or trade-off | [Design](references/flows/design.md) |
+| Publish/ship a PR, manage branches/worktrees, or coordinate R2 delivery | [Delivery](references/flows/delivery.md) |
+| Remove dead code, stale comments, excess tests, or debt | [Cleanup](references/flows/cleanup.md) |
+| Reassess logical or physical architecture | [Optimization](references/flows/optimization.md) |
+| Multi-turn handoffs, compaction, external waits, or multi-task coordination | [Continuity](references/methods/continuity.md); do NOT load for single-turn edits |
+| Learn an unfamiliar mechanism from this repo's real code | [ning-learn](skills/ning-learn/SKILL.md); read-only teaching |
+| Stop repeated rule violations, prune prose, or encode recurring fixes | [Improvement](references/methods/improvement.md) |
+
+**Bounded local fast path:** for a bounded local **R0/R1** edit (no PR/branch/worktree lifecycle, merge queue, cross-slice coordination, or R2 impact), skip `delivery.md`, `continuity.md`, `evidence.md`, and `investigation.md` (except after 2 failed fix attempts). Rely on project naming, types, lint, and tests; obey `## Shared decisions`; commit locally and apply required local review when requested or project-mandated; report observed output and open gaps; and escalate unknown, growing, R2, or PR/worktree/CI/merge-gate/release/data/access-control impact to [Delivery](references/flows/delivery.md). Once root cause is confirmed, apply the smallest edit and verify; once targeted checks pass on the final diff, stop without redundant reruns.
 
 Design produces the brief delivery consumes. Cleanup and optimization ship through delivery.
 
 ## Shared decisions
 
-- Look up facts yourself. Bring consequential product, ownership, and irreversible choices to the user together, with a recommendation. Decide reversible details yourself. Reuse settled decisions and seams.
-- An ADR records a decision, not a law. When a simpler design, or one better for the architecture or another aspect, contradicts an ADR, propose replacing it rather than working around it: what it solved, why that no longer holds or what is now better, and which code and docs change. Do not change behavior the ADR requires until the user agrees. Then supersede it in one change: a new ADR, the old one marked superseded with a link, and code and docs updated. Make a hard cut without compatibility layers where project rules call for one, such as before launch.
-- Show proof from the real artifact; distinguish observation from inference and uncertainty.
-- A step, test, comment, abstraction, or option must address a current risk or reduce existing complexity. Decline work that does neither.
-- Use existing progress notes, commits, check output, and PRs as records. Create a separate spec, checklist, ledger, or trail only when its flow needs one.
-- Report the finish-line state, evidence, consequential decisions, and remaining gaps.
+- **Project principles & goals first:** keep product-specific principles, goals, and hard invariants repo-local (`AGENTS.md`, ADRs, facts, specs); follow them over generic heuristics.
+- **Empirical research & falsifiable pushback:** ground claims in real files, tests, and measured numbers; distinguish observation from inference. When rejecting, holding, or deferring a risky or contradicted ask (e.g., breaking migration, unmeasured rewrite, premature infrastructure), cite evidence and propose a concrete alternative, experiment, or staged plan with an approval gate.
+- **Finish authorized work, decisions & ADRs:** carry authorized work to its finish line, reuse settled seams, and look up observable facts yourself. Bring consequential product, ownership, and irreversible choices together with a recommendation for user agreement; decide reversible details independently. Treat ADRs as revisable: when a simpler design conflicts with one, propose replacing it (what it solved, what changed, what updates) and do not remove an ADR-required check or change required behavior until agreed; then supersede in one change (new ADR, old marked superseded with a link, code and docs updated together). Prefer hard cuts over dual paths where project rules allow.
+- **Implementation subagent cost brake:** keep compact or tightly coupled implementation slices single-agent; parallelize implementation only across large independent streams with disjoint write ownership, without skipping required independent review.
+- **Zero escape hatches & scope brake:** never add inline lint disables, `@ts-ignore`/`@ts-expect-error`, unsafe type erasures, `test.skip`/`test.only`, allowlist expansions, or weakened assertions/checklists to turn checks green. Finish the bounded fix without refactoring unrelated modules or stacking features onto half-retired dual paths; promote broader flaws separately.
+- **Sensitive-surface, host & environment brakes:** even under batch or merge authorization, slices touching auth/RBAC, billing, destructive migrations, data deletion, or production writes stay at `ready` for explicit per-slice user approval unless pre-authorized. Preserve unrelated checkouts; branch from `origin/<base>` and never reset or force-update a branch checked out elsewhere (especially `main`); stop only explicit spawned PIDs (never broad kills like `pkill -f`); never write to live user data directories. After one confirmed sandbox/environment blocker (permission denied, blocked syscall/port, missing remote/base ref), stop retrying, record command and error as an unverified gap, and finish runnable checks.
+- **Structure & code over prose:** encode responsibilities, boundaries, and recurring rules in self-describing naming, layout, types, lint rules, and executable checks; reserve comments for non-obvious why or external constraints, prune redundant text, and reuse existing records (commits, check output, PRs).
+- **Minimalism & closeout:** decline steps, tests, comments, or abstractions that neither address current risk nor reduce complexity. Close every applicable route by reporting finish-line state, observed evidence, consequential decisions, and remaining gaps.
 
 ## Sources
 

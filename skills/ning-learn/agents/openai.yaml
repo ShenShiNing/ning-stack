@@ -1,0 +1,4 @@
+interface:
+  display_name: "ning-learn"
+  short_description: "Active codebase-grounded technical teaching mode"
+  default_prompt: "Use $ning-learn to teach me this mechanism from the current repository's real code."
