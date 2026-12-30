@@ -1,6 +1,6 @@
 # ning-stack
 
-An engineering skill combining methods from Matt Pocock's skills, Lauren Tan's pstack, and Theo Browne's tstack. Two core workflows compose the methods around the requested outcome; cleanup, architectural reassessment, and investigation rules live inline in `SKILL.md` after blinded A/B ablation. Execution, delegation, and monitoring follow the active environment.
+An engineering skill combining methods from Matt Pocock's skills, Lauren Tan's pstack, and Theo Browne's tstack. Two core workflows compose the methods around the requested outcome; cleanup, architectural reassessment, and investigation rules live inline in `SKILL.md`. Execution, delegation, and monitoring follow the active environment.
 
 Build complex things as simply as possible. Keep one owner accountable, agree on consequential decisions with the user, and prove the result on the real artifact.
 
@@ -11,8 +11,7 @@ Build complex things as simply as possible. Keep one owner accountable, agree on
 | Thin control plane & decision anchors | `SKILL.md` keeps execution light while anchoring decisions in repo-local principles, goals, empirical evidence, sensitive-surface approvals, and a single-agent implementation cost brake. |
 | Engineering methods | Review, risk-matched evidence and blast radius, multi-turn continuity, and structural improvement. Inline `SKILL.md` rules cover premise-testing diagnosis, debt deletion checks, and read-only architecture assessment. |
 | Two core flows | Design and delivery compose the methods around an outcome and finish line. |
-| Executable tools | Zero-dependency structural linter (`scripts/lint.py`), read-only GitHub PR gate (`scripts/gate.py`, `ready`/`queued`/`merged` modes), interleaved ABBA benchmark runner (`scripts/abba_bench.py`), and test zero-work guard (`scripts/zero_work_guard.py`). |
-| Evaluation harness | Isolated zero-dependency ablation, scoring, and blinded A/B decision package ([ning-evals](ning-evals/README.md), including `ning_evals.ab_eval`). |
+| Executable tools | Zero-dependency structural linter (`scripts/lint.py`) and read-only GitHub PR gate (`scripts/gate.py`, `ready`/`queued`/`merged` modes). |
 | Project instructions | Supply product constraints, principles, goals, architecture, commands, model choices, permissions, and merge requirements repo-locally. |
 
 Matt's skills contribute decision clarity, deep modules, vertical slices, and behavior-focused tests. pstack contributes investigation, design exploration, blast-radius analysis, and structural correction. tstack contributes delivery finish lines, bounded review, PR supervision, and continuity. The [source map](docs/provenance.md) explains the adaptations.
@@ -33,7 +32,7 @@ Matt's skills contribute decision clarity, deep modules, vertical slices, and be
 | Design | Understand the existing system, resolve consequential choices, shape the implementation, and agree on a brief or specification. | [Design](references/flows/design.md) |
 | Delivery | Carry an agreed change through implementation, proof, independent review, and the requested finish line. | [Delivery](references/flows/delivery.md) |
 
-Cleanup, architectural reassessment, and investigation were folded into inline 1-line rules in `SKILL.md` after a 12-run blinded A/B ablation (`-141` prose lines, `-10.1%` uncached tokens/pass, equal combined pass rate, zero regressions).
+Cleanup, architectural reassessment, and investigation rules live inline as single-line entries in `SKILL.md` (historical offline evaluation tooling is archived at tag `v2.1.0`).
 
 ## Use a method or compose a workflow
 
@@ -117,20 +116,14 @@ It reads classic branch protection and active branch rules to catch required che
 
 It neither changes PR state nor merges. `reviewDecision` is only an extra veto: an empty value, `APPROVED`, or `REVIEW_REQUIRED` does not establish independent review or satisfy required approvals. Review acceptance, required GitHub approvals, authorization, queue state, skipped/`fast_only` check scope, base interactions, and the final pinned merge remain the owner's responsibility. A pass is a snapshot, not protection against later head, base, or review changes.
 
-Structural lint and tests use the Python standard library:
+Structural lint and tests require **Python 3.9+ (standard library only)**:
 
 ```bash
 python3 scripts/lint.py
-python3 scripts/zero_work_guard.py --min-tests 50 -- python3 -m unittest discover -s tests -v
-python3 scripts/abba_bench.py --blocks 4 --warmup 1 \
-  --cmd-a "python3 -c 'print(\"work=ok\")'" \
-  --cmd-b "python3 -c 'print(\"work=ok\")'" \
-  --min-work-regex "work=ok"
+python3 -m unittest discover -s tests
 ```
 
-`scripts/abba_bench.py` requires POSIX (Linux/macOS, for `os.wait4` and `os.killpg`). For Go suites, pass `go test -v` to `scripts/zero_work_guard.py` so per-test `--- PASS/FAIL/SKIP:` lines are present.
-
-`scripts/lint.py` enforces repository layout (`references/flows/` vs `references/methods/`), reachability from `SKILL.md`, skill metadata, script-to-test pairing, line budgets, relative links/anchors, stale references, privacy hygiene, and `evals/*.json` schemas. GitHub Actions runs both on pushes and pull requests.
+`scripts/lint.py` enforces repository layout (`references/flows/` vs `references/methods/`), reachability from `SKILL.md`, skill metadata, script-to-test pairing, word budgets, relative links/anchors, stale references, privacy hygiene, and `evals/*.json` schemas. GitHub Actions runs both on Python 3.9 and 3.12 for pushes and pull requests.
 
 Continuity instruction changes also use the [behavior replay cases](evals/README.md). These are independent decision exercises, separate from deterministic script tests; they do not establish unattended runtime reliability.
 

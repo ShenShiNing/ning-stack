@@ -11,6 +11,8 @@ stay with the caller. Required checks are GitHub's required-check policy plus
 any --require-check names; names add to the policy and never waive it.
 """
 
+from __future__ import annotations
+
 import argparse
 import json
 import subprocess
