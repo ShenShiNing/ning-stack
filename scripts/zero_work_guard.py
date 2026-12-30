@@ -21,29 +21,49 @@ UNITTEST_FAIL_RE = re.compile(r"\bfailures=(\d+)\b")
 UNITTEST_ERR_RE = re.compile(r"\berrors=(\d+)\b")
 UNITTEST_UNEXPECTED_RE = re.compile(r"\bunexpected successes=(\d+)\b")
 
-PYTEST_ZERO_RE = re.compile(r"\b(?:no tests ran|collected 0 items)\b", re.IGNORECASE)
+PYTEST_ZERO_RE = re.compile(r"\b(?:no tests ran|collected 0 items|\d+\s+deselected)\b", re.IGNORECASE)
 PYTEST_SUMMARY_RE = re.compile(
-    r"(?:^=+.*\b(?:passed|failed|errors?|skipped|xfailed|xpassed|no tests ran)\b.*=+$"
-    r"|^\d+\s+(?:passed|failed|errors?|skipped|xfailed|xpassed)\b.*$)",
+    r"(?:^=+.*\b(?:passed|failed|errors?|skipped|xfailed|xpassed|deselected|no tests ran)\b.*=+$"
+    r"|^\d+\s+(?:passed|failed|errors?|skipped|xfailed|xpassed|deselected)\b.*$)",
     re.MULTILINE | re.IGNORECASE,
 )
 PYTEST_COUNT_RE = re.compile(r"(\d+)\s+(passed|failed|errors?|skipped|xfailed|xpassed)\b", re.IGNORECASE)
 
 JS_NO_FILES_RE = re.compile(r"\bNo test files found\b", re.IGNORECASE)
+JS_FILES_LINE_RE = re.compile(r"^\s*Test\s+(?:Files|Suites)(?::|\s{2,})(.+)$", re.MULTILINE)
 JS_TESTS_LINE_RE = re.compile(r"^\s*Tests(?::|\s{2,})(.+)$", re.MULTILINE)
 JS_ERRORS_LINE_RE = re.compile(r"^\s*Errors(?::|\s{2,})(\d+)\s+errors?\b", re.MULTILINE | re.IGNORECASE)
+JS_FAILED_RE = re.compile(r"(\d+)\s+failed\b", re.IGNORECASE)
 JS_COUNT_RE = re.compile(r"(\d+)\s+(passed|failed|skipped)\b", re.IGNORECASE)
 
 CARGO_RESULT_RE = re.compile(
-    r"test result:\s+(?:ok|FAILED)\.\s+(\d+)\s+passed;\s+(\d+)\s+failed;\s+(\d+)\s+ignored;"
+    r"test result:\s+(ok|FAILED)\.\s+(\d+)\s+passed;\s+(\d+)\s+failed;\s+(\d+)\s+ignored;"
 )
 
 GO_LINE_RE = re.compile(r"^[ \t]*---\s+(PASS|FAIL|SKIP):", re.MULTILINE)
+GO_PKG_FAIL_RE = re.compile(r"^FAIL\s+\S+", re.MULTILINE)
 GO_EMPTY_RE = re.compile(r"\[(?:no test files|no tests to run)\]")
 
 
-def _strip_ansi(text: str) -> str:
-    return ANSI_RE.sub("", text)
+def _result(
+    runner: str,
+    *,
+    parsed: bool = False,
+    executed: int = 0,
+    passed: int = 0,
+    failed: int = 0,
+    errors: int = 0,
+    skipped: int = 0,
+) -> dict[str, Any]:
+    return {
+        "runner": runner,
+        "parsed": parsed,
+        "executed": executed,
+        "passed": passed,
+        "failed": failed,
+        "errors": errors,
+        "skipped": skipped,
+    }
 
 
 def _detect_runner(text: str, count_regex: str | None) -> str:
@@ -53,11 +73,16 @@ def _detect_runner(text: str, count_regex: str | None) -> str:
         return "cargo"
     if UNITTEST_RAN_RE.search(text):
         return "unittest"
-    if JS_TESTS_LINE_RE.search(text) or JS_ERRORS_LINE_RE.search(text) or JS_NO_FILES_RE.search(text):
+    if (
+        JS_FILES_LINE_RE.search(text)
+        or JS_TESTS_LINE_RE.search(text)
+        or JS_ERRORS_LINE_RE.search(text)
+        or JS_NO_FILES_RE.search(text)
+    ):
         return "vitest"
     if PYTEST_SUMMARY_RE.search(text) or PYTEST_ZERO_RE.search(text):
         return "pytest"
-    if GO_LINE_RE.search(text) or GO_EMPTY_RE.search(text):
+    if GO_LINE_RE.search(text) or GO_PKG_FAIL_RE.search(text) or GO_EMPTY_RE.search(text):
         return "go"
     return "unknown"
 
@@ -68,143 +93,122 @@ def parse_test_output(
     runner: str = "auto",
     count_regex: str | None = None,
 ) -> dict[str, Any]:
-    clean = _strip_ansi(text)
+    clean = ANSI_RE.sub("", text)
     selected = _detect_runner(clean, count_regex) if runner == "auto" else runner
     if selected == "unknown":
-        return {
-            "runner": "unknown",
-            "parsed": False,
-            "executed": 0,
-            "passed": 0,
-            "failed": 0,
-            "errors": 0,
-            "skipped": 0,
-        }
+        return _result("unknown")
 
     if selected == "unittest":
-        ran_matches = UNITTEST_RAN_RE.findall(clean)
+        ran_matches = list(UNITTEST_RAN_RE.finditer(clean))
         if not ran_matches:
-            return {"runner": "unittest", "parsed": False, "executed": 0, "passed": 0, "failed": 0, "errors": 0, "skipped": 0}
-        ran = sum(int(m) for m in ran_matches)
-        skipped = 0
-        failed = 0
-        errors = 0
-        for status_match in UNITTEST_STATUS_RE.finditer(clean):
-            status_word = status_match.group(1)
+            return _result("unittest")
+        ran = skipped = failed = errors = 0
+        for idx, match in enumerate(ran_matches):
+            ran_n = int(match.group(1))
+            ran += ran_n
+            seg_end = ran_matches[idx + 1].start() if idx + 1 < len(ran_matches) else len(clean)
+            status_match = UNITTEST_STATUS_RE.search(clean[match.end() : seg_end])
+            if ran_n > 0 and status_match is None:
+                return _result("unittest")
+            if status_match is None:
+                continue
             details = status_match.group(2) or ""
-            s_skip = sum(int(m) for m in UNITTEST_SKIP_RE.findall(details))
+            skipped += sum(int(m) for m in UNITTEST_SKIP_RE.findall(details))
             s_fail = sum(int(m) for m in UNITTEST_FAIL_RE.findall(details))
             s_err = sum(int(m) for m in UNITTEST_ERR_RE.findall(details))
             s_unexp = sum(int(m) for m in UNITTEST_UNEXPECTED_RE.findall(details))
-            skipped += s_skip
-            failed += s_fail + s_unexp
+            failed += s_fail + s_unexp + (1 if status_match.group(1) == "FAILED" and (s_fail + s_err + s_unexp) == 0 else 0)
             errors += s_err
-            if status_word == "FAILED" and (s_fail + s_err + s_unexp) == 0:
-                failed += 1
         executed = max(0, ran - skipped)
-        passed = max(0, executed - failed - errors)
-        return {
-            "runner": "unittest",
-            "parsed": True,
-            "executed": executed,
-            "passed": passed,
-            "failed": failed,
-            "errors": errors,
-            "skipped": skipped,
-        }
+        return _result(
+            "unittest",
+            parsed=True,
+            executed=executed,
+            passed=max(0, executed - failed - errors),
+            failed=failed,
+            errors=errors,
+            skipped=skipped,
+        )
 
     if selected == "pytest":
-        if PYTEST_ZERO_RE.search(clean) and not PYTEST_COUNT_RE.search(clean):
-            return {"runner": "pytest", "parsed": True, "executed": 0, "passed": 0, "failed": 0, "errors": 0, "skipped": 0}
         summary_lines = PYTEST_SUMMARY_RE.findall(clean)
         if not summary_lines:
-            if PYTEST_ZERO_RE.search(clean):
-                return {"runner": "pytest", "parsed": True, "executed": 0, "passed": 0, "failed": 0, "errors": 0, "skipped": 0}
-            return {"runner": "pytest", "parsed": False, "executed": 0, "passed": 0, "failed": 0, "errors": 0, "skipped": 0}
+            return _result("pytest", parsed=bool(PYTEST_ZERO_RE.search(clean)))
         counts = {"passed": 0, "failed": 0, "errors": 0, "skipped": 0, "xfailed": 0, "xpassed": 0}
         last_summary = summary_lines[-1]
         found_any = False
         for num_s, kind_raw in PYTEST_COUNT_RE.findall(last_summary):
             found_any = True
             kind = kind_raw.lower()
-            if kind in ("error", "errors"):
-                counts["errors"] += int(num_s)
-            else:
-                counts[kind] += int(num_s)
+            counts["errors" if kind in ("error", "errors") else kind] += int(num_s)
         if not found_any and not PYTEST_ZERO_RE.search(last_summary):
-            return {"runner": "pytest", "parsed": False, "executed": 0, "passed": 0, "failed": 0, "errors": 0, "skipped": 0}
-        executed = counts["passed"] + counts["failed"] + counts["xfailed"] + counts["xpassed"]
-        return {
-            "runner": "pytest",
-            "parsed": True,
-            "executed": executed,
-            "passed": counts["passed"],
-            "failed": counts["failed"],
-            "errors": counts["errors"],
-            "skipped": counts["skipped"],
-        }
+            return _result("pytest")
+        return _result(
+            "pytest",
+            parsed=True,
+            executed=counts["passed"] + counts["failed"] + counts["xfailed"] + counts["xpassed"],
+            passed=counts["passed"],
+            failed=counts["failed"],
+            errors=counts["errors"],
+            skipped=counts["skipped"],
+        )
 
     if selected in ("vitest", "jest"):
         err_matches = JS_ERRORS_LINE_RE.findall(clean)
-        errors = int(err_matches[-1]) if err_matches else 0
+        file_lines = JS_FILES_LINE_RE.findall(clean)
+        file_failed = sum(int(n) for n in JS_FAILED_RE.findall(file_lines[-1])) if file_lines else 0
+        errors = (int(err_matches[-1]) if err_matches else 0) + file_failed
         if JS_NO_FILES_RE.search(clean):
-            return {"runner": selected, "parsed": True, "executed": 0, "passed": 0, "failed": 0, "errors": errors, "skipped": 0}
+            return _result(selected, parsed=True, errors=errors)
         tests_lines = JS_TESTS_LINE_RE.findall(clean)
         if not tests_lines:
-            if err_matches:
-                return {"runner": selected, "parsed": True, "executed": 0, "passed": 0, "failed": 0, "errors": errors, "skipped": 0}
-            return {"runner": selected, "parsed": False, "executed": 0, "passed": 0, "failed": 0, "errors": 0, "skipped": 0}
+            return _result(selected, parsed=errors > 0, errors=errors)
         counts = {"passed": 0, "failed": 0, "skipped": 0}
         found_any = False
         for num_s, kind_raw in JS_COUNT_RE.findall(tests_lines[-1]):
             found_any = True
             counts[kind_raw.lower()] += int(num_s)
         if not found_any:
-            return {"runner": selected, "parsed": False, "executed": 0, "passed": 0, "failed": 0, "errors": 0, "skipped": 0}
-        executed = counts["passed"] + counts["failed"]
-        return {
-            "runner": selected,
-            "parsed": True,
-            "executed": executed,
-            "passed": counts["passed"],
-            "failed": counts["failed"],
-            "errors": errors,
-            "skipped": counts["skipped"],
-        }
+            return _result(selected, errors=errors)
+        return _result(
+            selected,
+            parsed=True,
+            executed=counts["passed"] + counts["failed"],
+            passed=counts["passed"],
+            failed=counts["failed"],
+            errors=errors,
+            skipped=counts["skipped"],
+        )
 
     if selected == "cargo":
         matches = CARGO_RESULT_RE.findall(clean)
         if not matches:
-            return {"runner": "cargo", "parsed": False, "executed": 0, "passed": 0, "failed": 0, "errors": 0, "skipped": 0}
-        passed = sum(int(m[0]) for m in matches)
-        failed = sum(int(m[1]) for m in matches)
-        ignored = sum(int(m[2]) for m in matches)
-        return {
-            "runner": "cargo",
-            "parsed": True,
-            "executed": passed + failed,
-            "passed": passed,
-            "failed": failed,
-            "errors": 0,
-            "skipped": ignored,
-        }
+            return _result("cargo")
+        passed = failed = ignored = executed = 0
+        for status, p_s, f_s, i_s in matches:
+            p, f, ig = int(p_s), int(f_s), int(i_s)
+            passed += p
+            executed += p + f
+            failed += max(f, 1) if status == "FAILED" else f
+            ignored += ig
+        return _result("cargo", parsed=True, executed=executed, passed=passed, failed=failed, skipped=ignored)
 
     if selected == "go":
         matches = GO_LINE_RE.findall(clean)
-        if not matches and not GO_EMPTY_RE.search(clean):
-            return {"runner": "go", "parsed": False, "executed": 0, "passed": 0, "failed": 0, "errors": 0, "skipped": 0}
+        pkg_fails = len(GO_PKG_FAIL_RE.findall(clean))
+        if not matches and not GO_EMPTY_RE.search(clean) and pkg_fails == 0:
+            return _result("go")
         passed = sum(1 for m in matches if m == "PASS")
-        failed = sum(1 for m in matches if m == "FAIL")
+        test_failed = sum(1 for m in matches if m == "FAIL")
         skipped = sum(1 for m in matches if m == "SKIP")
-        return {
-            "runner": "go",
-            "parsed": True,
-            "executed": passed + failed,
-            "passed": passed,
-            "failed": failed,
-            "errors": 0,
-            "skipped": skipped,
-        }
+        return _result(
+            "go",
+            parsed=True,
+            executed=passed + test_failed,
+            passed=passed,
+            failed=max(test_failed, pkg_fails),
+            skipped=skipped,
+        )
 
     if selected == "generic":
         if count_regex is None:
@@ -215,15 +219,7 @@ def parse_test_output(
             executed = sum(int(m.group(1)) for m in found)
         else:
             executed = len(found)
-        return {
-            "runner": "generic",
-            "parsed": True,
-            "executed": executed,
-            "passed": executed,
-            "failed": 0,
-            "errors": 0,
-            "skipped": 0,
-        }
+        return _result("generic", parsed=True, executed=executed, passed=executed)
 
     raise ValueError(f"unsupported runner {runner!r}")
 
@@ -319,13 +315,12 @@ def main(argv: list[str] | None = None) -> int:
             min_tests=args.min_tests,
             max_skipped=args.max_skipped,
         )
+        if args.json_out is not None:
+            args.json_out.parent.mkdir(parents=True, exist_ok=True)
+            args.json_out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     except (OSError, ValueError, re.error) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
-
-    if args.json_out is not None:
-        args.json_out.parent.mkdir(parents=True, exist_ok=True)
-        args.json_out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
     if report["ok"]:
         print(

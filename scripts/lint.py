@@ -134,6 +134,15 @@ def _restore_placeholders(label: str, placeholders: dict[str, str]) -> str:
     return PLACEHOLDER_RE.sub(lambda m: placeholders.get(m.group(0), m.group(0)), label)
 
 
+def _is_single_line_block(line: str) -> bool:
+    return bool(
+        REF_DEF_RE.match(line)
+        or ATX_HEADING_RE.match(line)
+        or THEMATIC_BREAK_RE.match(line)
+        or PIPE_TABLE_ROW_RE.match(line)
+    )
+
+
 def _split_md_blocks(unfenced: str) -> list[str]:
     blocks: list[str] = []
     current: list[str] = []
@@ -157,12 +166,7 @@ def _split_md_blocks(unfenced: str) -> list[str]:
                 flush()
                 blockquote_depth = 0
                 continue
-            if (
-                REF_DEF_RE.match(inner)
-                or ATX_HEADING_RE.match(inner)
-                or THEMATIC_BREAK_RE.match(inner)
-                or PIPE_TABLE_ROW_RE.match(inner)
-            ):
+            if _is_single_line_block(inner):
                 flush()
                 blockquote_depth = 0
                 blocks.append(line)
@@ -177,12 +181,7 @@ def _split_md_blocks(unfenced: str) -> list[str]:
                 blockquote_depth = depth
             current.append(line)
             continue
-        if (
-            REF_DEF_RE.match(line)
-            or ATX_HEADING_RE.match(line)
-            or THEMATIC_BREAK_RE.match(line)
-            or PIPE_TABLE_ROW_RE.match(line)
-        ):
+        if _is_single_line_block(line):
             flush()
             blockquote_depth = 0
             blocks.append(line)
@@ -216,6 +215,29 @@ def _extract_dest_token(raw: str) -> str:
     return stripped.split()[0]
 
 
+def _resolve_ref(
+    raw_label: str,
+    defs: dict[str, str],
+    placeholders: dict[str, str],
+    targets: list[tuple[str, str]],
+    issues: list[str],
+    *,
+    require_defined: bool,
+) -> None:
+    label = _restore_placeholders(raw_label, placeholders)
+    norm = _normalize_ref_label(label)
+    if norm not in defs:
+        if require_defined:
+            issues.append(f"undefined reference link [{label}]")
+        return
+    raw = defs[norm]
+    token = _extract_dest_token(raw)
+    if not token:
+        issues.append(f"empty reference definition [{label}]")
+    else:
+        targets.append((raw, token))
+
+
 def extract_links(text: str) -> tuple[list[tuple[str, str]], list[str]]:
     defs: dict[str, str] = {}
     placeholders: dict[str, str] = {}
@@ -240,43 +262,13 @@ def extract_links(text: str) -> tuple[list[tuple[str, str]], list[str]]:
         else:
             targets.append((raw, token))
 
-    for match in FULL_REF_LINK_RE.finditer(body):
-        label = _restore_placeholders(match.group(1), placeholders)
-        norm = _normalize_ref_label(label)
-        if norm not in defs:
-            issues.append(f"undefined reference link [{label}]")
-            continue
-        raw = defs[norm]
-        token = _extract_dest_token(raw)
-        if not token:
-            issues.append(f"empty reference definition [{label}]")
-        else:
-            targets.append((raw, token))
-
-    for match in COLLAPSED_REF_LINK_RE.finditer(body):
-        label = _restore_placeholders(match.group(1), placeholders)
-        norm = _normalize_ref_label(label)
-        if norm not in defs:
-            issues.append(f"undefined reference link [{label}]")
-            continue
-        raw = defs[norm]
-        token = _extract_dest_token(raw)
-        if not token:
-            issues.append(f"empty reference definition [{label}]")
-        else:
-            targets.append((raw, token))
-
-    for match in SHORTCUT_REF_LINK_RE.finditer(body):
-        label = _restore_placeholders(match.group(1), placeholders)
-        norm = _normalize_ref_label(label)
-        if norm not in defs:
-            continue
-        raw = defs[norm]
-        token = _extract_dest_token(raw)
-        if not token:
-            issues.append(f"empty reference definition [{label}]")
-        else:
-            targets.append((raw, token))
+    for pattern, required in (
+        (FULL_REF_LINK_RE, True),
+        (COLLAPSED_REF_LINK_RE, True),
+        (SHORTCUT_REF_LINK_RE, False),
+    ):
+        for match in pattern.finditer(body):
+            _resolve_ref(match.group(1), defs, placeholders, targets, issues, require_defined=required)
 
     return targets, issues
 
@@ -450,30 +442,21 @@ def parse_openai_interface(path: Path) -> tuple[dict[str, str] | None, str | Non
     return fields, None
 
 
-def markdown_files(root: Path) -> list[Path]:
-    files = []
-    for name in ("SKILL.md", "README.md"):
-        p = root / name
-        if p.exists():
-            files.append(p)
-    for subdir in ("skills", "references", "docs", "evals"):
+def _collect_md(root: Path, subdirs: tuple[str, ...]) -> list[Path]:
+    files = [root / name for name in ("SKILL.md", "README.md") if (root / name).exists()]
+    for subdir in subdirs:
         base = root / subdir
         if base.exists():
             files.extend(sorted(base.rglob("*.md")))
     return files
+
+
+def markdown_files(root: Path) -> list[Path]:
+    return _collect_md(root, ("skills", "references", "docs", "evals", "ning-evals"))
 
 
 def active_files(root: Path) -> list[Path]:
-    files = []
-    for name in ("SKILL.md", "README.md"):
-        p = root / name
-        if p.exists():
-            files.append(p)
-    for subdir in ("skills", "references"):
-        base = root / subdir
-        if base.exists():
-            files.extend(sorted(base.rglob("*.md")))
-    return files
+    return _collect_md(root, ("skills", "references"))
 
 
 def tracked_text_files(root: Path) -> list[Path]:

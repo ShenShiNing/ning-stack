@@ -139,6 +139,17 @@ class StructuralLintTest(unittest.TestCase):
             self.assertTrue(any("gone.md" in e and "missing file" in e for e in errors), errors)
             self.assertTrue(any("undefined reference link [missing-def]" in e for e in errors), errors)
 
+    def test_checks_links_in_ning_evals_readme(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            build_valid_repo(root)
+            write(root / "ning-evals" / "README.md", "# Evals\n\n[Missing](specs/nope.json)\n")
+            errors = lint.lint_repo(root)
+            self.assertTrue(
+                any("ning-evals/README.md" in e and "specs/nope.json" in e for e in errors),
+                errors,
+            )
+
     def test_accepts_valid_reference_style_links_for_reachability(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
