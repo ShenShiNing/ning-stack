@@ -42,9 +42,9 @@ Matt's skills contribute decision clarity, deep modules, vertical slices, and be
 Ask the agent to use ning-stack to investigate a decision, prototype a state model, review a diff, audit test value, or resume work. These requests do not require a delivery cycle. Shipping code, publishing artifacts, or changing external state still requires the corresponding authorization.
 
 - [Investigation](references/methods/investigation.md): understand behavior and rationale, diagnose difficult bugs, compare designs, and divide independent investigations.
-- [Review](references/methods/review.md): Spec and Standards assessments, findings ledgers, and bounded review rounds. Cross-model interrogation and council are available for consequential disputes or explicit requests.
+- [Review](references/methods/review.md): Spec and Standards assessments, findings ledgers, and 1–2 round live-repro review caps (shifting repeated boundary classes into automated checks). Cross-model interrogation is available for consequential disputes.
 - [Evidence](references/methods/evidence.md): proof by risk, test quality, blast radius, evidence reuse, measurements, and reusable verification tools.
-- [Continuity](references/methods/continuity.md): multi-task continuation and acceptance, external waits, decision notes, pause and resume, ownership handoffs, takeovers, old PRs, and backlogs.
+- [Continuity](references/methods/continuity.md): multi-task continuation and acceptance, external waits, decision notes, pause and resume, ownership handoffs, takeovers, old PRs, and backlogs (interactive sessions only; move unattended/batch scheduling into deterministic workflow code).
 - [Improvement](references/methods/improvement.md): structural fixes for recurring mistakes, prose pruning/ablation, and retrospectives.
 
 ## Companion skill: `ning-learn`
@@ -145,7 +145,7 @@ Methods are adapted from the upstream projects below. The [source map](docs/prov
 | --- | --- | --- | --- |
 | [mattpocock/skills](https://github.com/mattpocock/skills/tree/main) | Matt Pocock | Decision-frontier interviews, domain modeling, deep modules, prototypes, specifications, vertical tickets, TDD, diagnosis, Spec/Standards review, architecture exploration, handoffs, triage, wayfinding, and retrospectives. | [MIT](LICENSES/mattpocock-skills.txt) |
 | [pstack](https://github.com/cursor/plugins/tree/main/pstack) | Lauren Tan | Investigation, design shaping, competing designs, adversarial review, bounded parallel work, blast-radius proof, benchmark discipline, structural correction, continuity, cleanup, and verification tools. | [MIT](LICENSES/pstack.txt) |
-| [tstack](https://github.com/t3dotgg/tstack/tree/main) | Theo Browne | Full-send/full-stop finish lines, Sol review loops, concise PRs, event-driven PR supervision, attributed comments, takeovers, modernization, and council. | [MIT](LICENSES/tstack.txt) |
+| [tstack](https://github.com/t3dotgg/tstack/tree/main) | Theo Browne | Full-send/full-stop finish lines, Sol review loops, concise PRs, event-driven PR supervision, attributed comments, takeovers, and modernization. | [MIT](LICENSES/tstack.txt) |
 
 Local adaptations include single-owner defaults, conditional multi-model work, review concurrent with CI, impact-based severity, and preserving ambiguous constraint comments until their purpose is understood. Provider-specific names and worker machinery are resolved through the active harness rather than copied from upstream.
 

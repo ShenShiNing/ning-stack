@@ -11,7 +11,8 @@ Test observable behavior through public interfaces, at the highest existing seam
 - Mock existing external boundaries (network, provider, clock), not private collaborators. A refactor that preserves behavior should preserve tests.
 - If no honest seam reproduces the bug, report the gap instead of adding a shallow test for confidence.
 - Visual-only changes use captures. Stateful UI and multi-surface interactions must exercise out-of-order async responses, scope or permission revocation clearing stale state and disabled actions, and both narrow and wide viewports on a real running surface rather than mocked DOM alone. Mechanical changes may rely on existing tests when project rules permit. Deleting tests requires the coverage decision in [Cleanup](../flows/cleanup.md).
-- Mutation proof, when needed, runs in a disposable copy; verify the intended mutation actually landed.
+- **Zero-work guard:** verify the test runner executed `> 0` relevant cases with no silent skips; `fast_only`, filtered-to-zero, or mocked-away runs are not proof.
+- Avoid coverage `%` vanity metrics; for high-risk invariants (auth, billing, state machines, parsers), run fault-injection or mutation proof in a disposable copy and confirm the planted fault actually breaks the suite.
 
 ## Ladder
 
@@ -34,7 +35,7 @@ Record head and base with check and review results; record patch identity when c
 
 ## Numbers
 
-Before claiming a speedup, inspect the measurement code, production settings, machine load, and the end-to-end path. Count errors and completed work, confirm work ran inside the timed region, and identify the limiter. Compare equally tuned cases, at least five alternating runs per side; report median, range, unit, and count. Overlapping spread, an unknown limiter, or mismatched settings makes the conclusion inconclusive. A requested ballpark may use one run, explicitly labelled.
+Before claiming a speedup, inspect the measurement code, production settings, machine load, and the end-to-end path. Count errors and completed work, confirm work ran inside the timed region (no zero-work timings), and identify the limiter. Compare equally tuned cases using **interleaved ABBA blocks** (at least 4 ABBA blocks / 8 runs per side); report median, spread, unit, count, and peak memory/RSS where relevant. Overlapping spread, an unknown limiter, or mismatched settings makes the conclusion inconclusive. A requested ballpark may use one run, explicitly labelled.
 
 For sustained optimization: reproduce the complaint, freeze a realistic measurement harness and correctness gate, record a baseline, and test one mechanism per iteration. Keep changes only when improvement exceeds noise and correctness holds; revert failed attempts and record why. On a plateau, change the hypothesis rather than relax acceptance.
 
