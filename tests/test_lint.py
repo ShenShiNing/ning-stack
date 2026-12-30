@@ -139,9 +139,13 @@ class StructuralLintTest(unittest.TestCase):
             subprocess.run(["git", "-C", str(tmp_dir), "init", "-q"], check=True)
             subprocess.run(["git", "-C", str(tmp_dir), "add", "-A"], check=True)
             write(tmp_dir / "docs" / "untracked.md", f"Path: {leaked}\nWin: {win_leaked}\n")
+            write(tmp_dir / "docs" / "escaped.json", json.dumps({"p": win_leaked}))
+            write(tmp_dir / "README.md", "# Readme\n\nAPI: https://example.com/users/abc\n")
             errors = lint.lint_repo(tmp_dir)
             self.assertTrue(any("privacy:" in e and "untracked.md" in e and "/ho" + "me/" in e for e in errors), errors)
             self.assertTrue(any("privacy:" in e and "untracked.md" in e and "C:" in e and "Us" + "ers" in e for e in errors), errors)
+            self.assertTrue(any("privacy:" in e and "escaped.json" in e for e in errors), errors)
+            self.assertFalse(any("privacy:" in e and "README.md" in e for e in errors), errors)
         finally:
             _rm_tree(tmp_dir)
 

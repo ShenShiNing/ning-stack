@@ -52,8 +52,7 @@ STALE_TERMS = (
 TEXT_SUFFIXES = {".md", ".py", ".yaml", ".yml", ".json"}
 # Built via concatenation so this file does not match its own privacy rule.
 FORBIDDEN_HOME_RE = re.compile(
-    r"(?:/ho" + r"me/|/Us" + r"ers/|[A-Za-z]:[/\\]Us" + r"ers[/\\])",
-    re.IGNORECASE,
+    r"(?:/ho" + r"me/|/Us" + r"ers/|(?i:[A-Za-z]:(?:\\+|/)Us" + r"ers(?:\\+|/)))"
 )
 
 
