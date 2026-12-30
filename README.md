@@ -11,7 +11,7 @@ Build complex things as simply as possible. Keep one owner accountable, agree on
 | Thin control plane & decision anchors | `SKILL.md` keeps execution light while anchoring decisions in repo-local principles, goals, empirical evidence, sensitive-surface approvals, and a single-agent implementation cost brake. |
 | Engineering methods | Review, risk-matched evidence and blast radius, multi-turn continuity, and structural improvement. Inline `SKILL.md` rules cover premise-testing diagnosis, debt deletion checks, and read-only architecture assessment. |
 | Two core flows | Design and delivery compose the methods around an outcome and finish line. |
-| Executable tools | Zero-dependency structural linter (`scripts/lint.py`) and read-only GitHub PR gate (`scripts/gate.py`, `ready`/`queued`/`merged` modes). |
+| Executable tools | Zero-dependency structural linter (`scripts/lint.py`), read-only GitHub PR gate (`scripts/gate.py`, `ready`/`queued`/`merged` modes), interleaved ABBA benchmark runner (`scripts/abba_bench.py`), and test zero-work guard (`scripts/zero_work_guard.py`). |
 | Evaluation harness | Isolated zero-dependency ablation, scoring, and blinded A/B decision package ([ning-evals](ning-evals/README.md), including `ning_evals.ab_eval`). |
 | Project instructions | Supply product constraints, principles, goals, architecture, commands, model choices, permissions, and merge requirements repo-locally. |
 
@@ -121,7 +121,11 @@ Structural lint and tests use the Python standard library:
 
 ```bash
 python3 scripts/lint.py
-python3 -m unittest discover -s tests
+python3 scripts/zero_work_guard.py --min-tests 50 -- python3 -m unittest discover -s tests -v
+python3 scripts/abba_bench.py --blocks 4 --warmup 1 \
+  --cmd-a "python3 -c 'print(\"work=ok\")'" \
+  --cmd-b "python3 -c 'print(\"work=ok\")'" \
+  --min-work-regex "work=ok"
 ```
 
 `scripts/lint.py` enforces repository layout (`references/flows/` vs `references/methods/`), reachability from `SKILL.md`, skill metadata, script-to-test pairing, line budgets, relative links/anchors, stale references, privacy hygiene, and `evals/*.json` schemas. GitHub Actions runs both on pushes and pull requests.
