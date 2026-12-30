@@ -156,6 +156,21 @@ class ZeroWorkGuardTest(unittest.TestCase):
         self.assertFalse(truncated["parsed"])
         self.assertFalse(zero_work_guard.evaluate_guard(truncated)["ok"])
 
+        truncated_after_ok = zero_work_guard.parse_test_output(
+            "Ran 0 tests in 0.000s\n\nOK\nRan 5 tests in 0.100s\n",
+            runner="auto",
+        )
+        self.assertEqual(truncated_after_ok["runner"], "unittest")
+        self.assertFalse(truncated_after_ok["parsed"])
+        self.assertFalse(zero_work_guard.evaluate_guard(truncated_after_ok)["ok"])
+
+        two_ok = zero_work_guard.parse_test_output(
+            "Ran 2 tests in 0.01s\n\nOK\nRan 3 tests in 0.02s\n\nOK\n",
+            runner="auto",
+        )
+        self.assertEqual(two_ok["executed"], 5)
+        self.assertTrue(zero_work_guard.evaluate_guard(two_ok)["ok"])
+
         desel_zero = zero_work_guard.parse_test_output(
             "collected 10 items / 10 deselected / 0 selected\n=== 10 deselected in 0.01s ===\n",
             runner="auto",

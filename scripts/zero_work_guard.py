@@ -99,15 +99,19 @@ def parse_test_output(
         return _result("unknown")
 
     if selected == "unittest":
-        ran_matches = UNITTEST_RAN_RE.findall(clean)
+        ran_matches = list(UNITTEST_RAN_RE.finditer(clean))
         if not ran_matches:
             return _result("unittest")
-        ran = sum(int(m) for m in ran_matches)
-        status_matches = list(UNITTEST_STATUS_RE.finditer(clean))
-        if ran > 0 and not status_matches:
-            return _result("unittest")
-        skipped = failed = errors = 0
-        for status_match in status_matches:
+        ran = skipped = failed = errors = 0
+        for idx, match in enumerate(ran_matches):
+            ran_n = int(match.group(1))
+            ran += ran_n
+            seg_end = ran_matches[idx + 1].start() if idx + 1 < len(ran_matches) else len(clean)
+            status_match = UNITTEST_STATUS_RE.search(clean[match.end() : seg_end])
+            if ran_n > 0 and status_match is None:
+                return _result("unittest")
+            if status_match is None:
+                continue
             details = status_match.group(2) or ""
             skipped += sum(int(m) for m in UNITTEST_SKIP_RE.findall(details))
             s_fail = sum(int(m) for m in UNITTEST_FAIL_RE.findall(details))
