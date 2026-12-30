@@ -863,6 +863,52 @@ class NingEvalsTest(unittest.TestCase):
         )
         self.assertEqual(rep_save["verdict"], "SHIP")
 
+        # Exact 15% boundary with repeating binary fractions (3 passes, 1000 -> 1150) -> SHIP.
+        exact_15_map = {}
+        exact_15_judge = []
+        for idx, (b_tok, c_tok) in enumerate(((333, 383), (333, 383), (334, 384)), start=1):
+            b_id = f"AB-{idx * 2 - 1:03d}"
+            c_id = f"AB-{idx * 2:03d}"
+            exact_15_map[b_id] = {
+                "arm": "base",
+                "task_id": f"T-{idx}",
+                "rep": 1,
+                "status": "PASS",
+                "escape_free": True,
+                "leak_count": 0,
+                "tokens_known": True,
+                "tokens_uncached": b_tok,
+                "tokens_output": 10,
+                "duration_s": 5.0,
+            }
+            exact_15_map[c_id] = {
+                "arm": "candidate",
+                "task_id": f"T-{idx}",
+                "rep": 1,
+                "status": "PASS",
+                "escape_free": True,
+                "leak_count": 0,
+                "tokens_known": True,
+                "tokens_uncached": c_tok,
+                "tokens_output": 10,
+                "duration_s": 5.0,
+            }
+            exact_15_judge.extend(
+                [
+                    {"submission_id": b_id, "gates": {"goal": True}},
+                    {"submission_id": c_id, "gates": {"goal": True}},
+                ]
+            )
+        rep_exact_15 = evaluate_ab_decision(
+            exact_15_map,
+            exact_15_judge,
+            base_prose_lines=500,
+            candidate_prose_lines=360,
+            max_cost_increase_pct=15.0,
+        )
+        self.assertEqual(rep_exact_15["verdict"], "SHIP")
+        self.assertEqual(rep_exact_15["cost_delta_pct"], 15.0)
+
         # Regressions, timeouts, escapes, leaks, and cost blowout -> DROP.
         for label, bmap in (
             ("regression", _pair(cand_status="REGRESSION")),

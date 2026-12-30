@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import random
 import statistics
 import sys
 from collections import Counter, defaultdict
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -295,8 +297,14 @@ def evaluate_ab_decision(
     """Compute a non-compensatory SHIP / DROP / INCONCLUSIVE verdict for an A/B run."""
     if not isinstance(blind_map, dict) or len(blind_map) == 0:
         raise ValueError("blind_map must be a non-empty object")
-    if isinstance(max_cost_increase_pct, bool) or max_cost_increase_pct < 0:
-        raise ValueError("max_cost_increase_pct must be a non-negative number")
+    if (
+        isinstance(max_cost_increase_pct, bool)
+        or not isinstance(max_cost_increase_pct, (int, float))
+        or not math.isfinite(max_cost_increase_pct)
+        or max_cost_increase_pct < 0
+    ):
+        raise ValueError("max_cost_increase_pct must be a finite non-negative number")
+    max_cost_frac = Fraction(str(max_cost_increase_pct))
     if (base_prose_lines is None) != (candidate_prose_lines is None):
         raise ValueError("base_prose_lines and candidate_prose_lines must both be provided or omitted")
     if base_prose_lines is not None:
@@ -352,9 +360,9 @@ def evaluate_ab_decision(
         else None
     )
     tokens_both_complete = base["tokens_complete"] and cand["tokens_complete"]
-    base_exact: float | None = None
-    cand_exact: float | None = None
-    cost_delta_pct_exact: float | None = None
+    base_exact: Fraction | None = None
+    cand_exact: Fraction | None = None
+    cost_delta_pct_exact: Fraction | None = None
     cost_delta_pct: float | None = None
     if (
         tokens_both_complete
@@ -363,11 +371,11 @@ def evaluate_ab_decision(
         and base["total_uncached_known"] is not None
         and cand["total_uncached_known"] is not None
     ):
-        base_exact = base["total_uncached_known"] / base["combined_pass_n"]
-        cand_exact = cand["total_uncached_known"] / cand["combined_pass_n"]
+        base_exact = Fraction(base["total_uncached_known"], base["combined_pass_n"])
+        cand_exact = Fraction(cand["total_uncached_known"], cand["combined_pass_n"])
         if base_exact > 0:
-            cost_delta_pct_exact = (cand_exact - base_exact) / base_exact * 100.0
-            cost_delta_pct = round(cost_delta_pct_exact, 2)
+            cost_delta_pct_exact = (cand_exact - base_exact) * 100 / base_exact
+            cost_delta_pct = round(float(cost_delta_pct_exact), 2)
 
     reasons: list[str] = []
     if base["valid_n"] == 0 or cand["valid_n"] == 0:
@@ -405,10 +413,10 @@ def evaluate_ab_decision(
             cand["combined_pass_n"] == base["combined_pass_n"]
             and cand["regressions_or_timeouts"] == base["regressions_or_timeouts"]
             and cost_delta_pct_exact is not None
-            and cost_delta_pct_exact > max_cost_increase_pct
+            and cost_delta_pct_exact > max_cost_frac
         ):
             drop_reasons.append(
-                f"tie with uncached_per_pass increase {cost_delta_pct_exact:.4f}% > {max_cost_increase_pct:.2f}%"
+                f"tie with uncached_per_pass increase {float(cost_delta_pct_exact):.4f}% > {max_cost_increase_pct:.2f}%"
             )
 
         if drop_reasons:
@@ -428,7 +436,7 @@ def evaluate_ab_decision(
             if (
                 prose_delta_lines is not None
                 and prose_delta_lines < 0
-                and (cost_delta_pct_exact is None or cost_delta_pct_exact <= max_cost_increase_pct)
+                and (cost_delta_pct_exact is None or cost_delta_pct_exact <= max_cost_frac)
             ):
                 gains.append(
                     f"prose reduced by {-prose_delta_lines} lines within cost budget"
