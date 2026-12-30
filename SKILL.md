@@ -48,7 +48,7 @@ Design briefs delivery; approved cleanup and refactors ship through delivery.
 - **Cost brake:** keep compact implementation single-agent; parallelize large disjoint streams while keeping required independent review.
 - **Zero escape hatches:** no lint disables, `@ts-ignore`/`@ts-expect-error`, unsafe casts, skipped tests, allowlist bloat, or weakened checks.
 - **Scope brake:** exclude unrelated refactors and debt from fix PRs; promote them separately.
-- **Sensitive surfaces:** auth/RBAC, billing, destructive migrations, data deletion, and production writes hold at `ready` for approval.
+- **Sensitive surfaces:** even under batch or merge authorization, hold auth/RBAC, billing, destructive migrations, data deletion, and production writes at `ready` for explicit per-slice approval unless pre-authorized.
 - **Host safety:** preserve other checkouts, branch from `origin/<base>`, kill explicit PIDs only, never touch live data.
 - **Env blockers:** stop retrying after one confirmed sandbox or missing-ref error; report command and error.
 - **Code over prose:** enforce boundaries via naming, types, lint, and tests; comment non-obvious why only.

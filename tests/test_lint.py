@@ -76,11 +76,23 @@ class StructuralLintTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             build_valid_repo(root)
-            write(root / "README.md", "[Bad](references/flows/missing.md) [Anc](references/methods/review.md#nope) [Empty](   )\n")
+            write(
+                root / "SKILL.md",
+                "---\nname: ning-stack\ndescription: Root.\n---\n\n"
+                "- [Delivery][del]\n- [Review][]\n- [ning-learn]\n\n"
+                "[del]: references/flows/delivery.md\n"
+                "[Review]: references/methods/review.md\n"
+                "[ning-learn]: skills/ning-learn/SKILL.md\n",
+            )
+            self.assertEqual(lint.lint_repo(root), [])
+            write(
+                root / "README.md",
+                "[Bad](references/flows/missing.md) [Anc](references/methods/review.md#nope) "
+                "[Empty](   ) [Ref][gone] [Undef][missing-def]\n\n[gone]: references/flows/gone.md\n",
+            )
             errors = lint.lint_repo(root)
-            self.assertTrue(any("missing.md" in e and "missing file" in e for e in errors), errors)
-            self.assertTrue(any("#nope" in e and "missing anchor" in e for e in errors), errors)
-            self.assertTrue(any("empty link target" in e for e in errors), errors)
+            for needle in ("missing.md", "#nope", "empty link target", "gone.md", "undefined reference link [missing-def]"):
+                self.assertTrue(any(needle in e for e in errors), (needle, errors))
 
     def test_metadata_companion_and_pairing(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -99,11 +111,11 @@ class StructuralLintTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             build_valid_repo(root)
-            write(root / "SKILL.md", "---\nname: ning-stack\ndescription: Root.\n---\n\n" + "word " * 700)
+            write(root / "SKILL.md", "---\nname: ning-stack\ndescription: false\n---\n\n" + "word " * 700)
             write(root / "README.md", f"Old trail.py, abba_bench.py, zero_work_guard.py, Stage 1. {leaked}\n")
             write(root / "evals" / "continuity.json", json.dumps({"cases": [{"id": "d", "request": "", "snapshot": "s", "expected": []}, {"id": "d", "request": "a", "snapshot": "s", "expected": ["e"]}]}))
             errors = lint.lint_repo(root)
-            for needle in ("budget:", "trail.py", "abba_bench.py", "zero_work_guard.py", "Stage 1", "privacy:", "duplicate case id", "cases[0].request"):
+            for needle in ("description", "budget:", "trail.py", "abba_bench.py", "zero_work_guard.py", "Stage 1", "privacy:", "duplicate case id", "cases[0].request"):
                 self.assertTrue(any(needle in e for e in errors), (needle, errors))
 
         with tempfile.TemporaryDirectory() as tmp:

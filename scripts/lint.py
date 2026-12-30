@@ -17,6 +17,15 @@ TAG_RE = re.compile(r"<[^>]+>")
 NON_SLUG_RE = re.compile(r"[^\w\s-]", re.UNICODE)
 FRONTMATTER_RE = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 INLINE_LINK_RE = re.compile(r"(?<!!)\[[^\]]*\]\(([^)]*)\)")
+REF_DEF_RE = re.compile(r"^[ ]{0,3}\[([^\]]+)\]:[ \t]*(.*?)\s*$")
+FULL_REF_RE = re.compile(r"(?<!!)\[[^\]]+\]\[([^\]]+)\]")
+COLLAPSED_REF_RE = re.compile(r"(?<!!)\[([^\]]+)\]\[\]")
+SHORTCUT_REF_RE = re.compile(r"(?<!!)(?<!\])\[([^\]]+)\](?![(\[:])")
+YAML_NUMBER_RE = re.compile(
+    r"^[+-]?(?:0[xX][0-9a-fA-F_]+|0[oO][0-7_]+|0[bB][01_]+|"
+    r"(?:\d[\d_]*(?:\.[\d_]*)?|\.\d[\d_]*)(?:[eE][+-]?\d[\d_]*)?|\.(?:inf|nan))$",
+    re.IGNORECASE,
+)
 RETIRED_STAGE_RE = re.compile(r"\bStage\s+[0-7]\b")
 
 ALLOWED_REFERENCE_DIRS = ("flows", "methods")
@@ -45,7 +54,7 @@ TEXT_SUFFIXES = {".md", ".py", ".yaml", ".yml", ".json"}
 FORBIDDEN_HOME_PREFIXES = ("/ho" + "me/", "/Us" + "ers/")
 
 
-def strip_code(text: str) -> str:
+def _strip_fences(text: str) -> str:
     lines: list[str] = []
     fence: str | None = None
     for line in text.splitlines():
@@ -55,20 +64,60 @@ def strip_code(text: str) -> str:
             fence = ch if fence is None else (None if ch == fence else fence)
             continue
         if fence is None:
-            lines.append(INLINE_CODE_RE.sub("", line))
+            lines.append(line)
     return "\n".join(lines)
 
 
+def strip_code(text: str) -> str:
+    return "\n".join(INLINE_CODE_RE.sub("", line) for line in _strip_fences(text).splitlines())
+
+
+def _norm_label(label: str) -> str:
+    return re.sub(r"\s+", " ", label.strip()).lower()
+
+
+def _dest_token(raw: str) -> str:
+    stripped = raw.strip()
+    if not stripped:
+        return ""
+    if stripped.startswith("<") and ">" in stripped:
+        return stripped[1 : stripped.find(">")].strip()
+    return stripped.split()[0]
+
+
 def extract_links(text: str) -> tuple[list[tuple[str, str]], list[str]]:
+    defs: dict[str, str] = {}
+    body_lines: list[str] = []
+    for line in _strip_fences(text).splitlines():
+        m = REF_DEF_RE.match(line)
+        if m:
+            defs.setdefault(_norm_label(m.group(1)), m.group(2))
+            continue
+        body_lines.append(INLINE_CODE_RE.sub("", line))
+    body = "\n".join(body_lines)
     targets: list[tuple[str, str]] = []
     issues: list[str] = []
-    for match in INLINE_LINK_RE.finditer(strip_code(text)):
+    for match in INLINE_LINK_RE.finditer(body):
         raw = match.group(1)
-        token = raw.strip().split()[0] if raw.strip() else ""
+        token = _dest_token(raw)
         if not token:
             issues.append(f"empty link target ({raw!r})")
         else:
             targets.append((raw, token))
+    for pattern, required in ((FULL_REF_RE, True), (COLLAPSED_REF_RE, True), (SHORTCUT_REF_RE, False)):
+        for match in pattern.finditer(body):
+            label = match.group(1)
+            norm = _norm_label(label)
+            if norm not in defs:
+                if required:
+                    issues.append(f"undefined reference link [{label}]")
+                continue
+            raw = defs[norm]
+            token = _dest_token(raw)
+            if not token:
+                issues.append(f"empty reference definition [{label}]")
+            else:
+                targets.append((raw, token))
     return targets, issues
 
 
@@ -115,7 +164,18 @@ def parse_frontmatter(path: Path) -> tuple[dict[str, str] | None, list[str]]:
             continue
         key, raw_val = line.split(":", 1)
         key = key.strip()
-        val = raw_val.strip().strip('"').strip("'").strip()
+        raw = raw_val.strip()
+        if not raw or (
+            raw[0] not in ('"', "'")
+            and (
+                raw[0] in "[{|>"
+                or raw.lower() in ("null", "~", "true", "false")
+                or YAML_NUMBER_RE.match(raw)
+            )
+        ):
+            errors.append(f"frontmatter key {key!r} must be a non-empty string ({raw!r})")
+            continue
+        val = raw.strip('"').strip("'").strip()
         if not key or key in fields or not val:
             errors.append(f"invalid or duplicate frontmatter key {key!r}")
             continue
