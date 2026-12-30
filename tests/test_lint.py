@@ -424,13 +424,18 @@ class StructuralLintTest(unittest.TestCase):
             build_valid_repo(root)
             write(
                 root / "README.md",
-                "# Readme\n\nOld trail.py, learning.md, and references/delivery.md. "
+                "# Readme\n\nOld trail.py, learning.md, references/delivery.md, "
+                "references/flows/cleanup.md, references/flows/optimization.md, and "
+                "references/methods/investigation.md. "
                 "Resume Delivery at Stage 1.\n",
             )
             errors = lint.lint_repo(root)
             self.assertTrue(any("trail.py" in e for e in errors), errors)
             self.assertTrue(any("learning.md" in e for e in errors), errors)
             self.assertTrue(any("references/delivery.md" in e for e in errors), errors)
+            self.assertTrue(any("references/flows/cleanup.md" in e for e in errors), errors)
+            self.assertTrue(any("references/flows/optimization.md" in e for e in errors), errors)
+            self.assertTrue(any("references/methods/investigation.md" in e for e in errors), errors)
             self.assertTrue(any("retired delivery stage 'Stage 1'" in e for e in errors), errors)
 
     def test_rejects_leaked_local_home_path_in_git_and_non_git(self):

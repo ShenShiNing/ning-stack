@@ -45,7 +45,7 @@ description: Minimal 8-principle engineering control baseline with conditional m
 ## Conditional methods
 
 - Unclear architecture: [design.md](references/flows/design.md)
-- Unresolved failure: [investigation.md](references/methods/investigation.md)
+- Unresolved failure: stop after 2 failed attempts and test the shared premise first ([evidence.md](references/methods/evidence.md))
 - High-risk changes: [review.md](references/methods/review.md)
 - Multi-step or interrupted work: [continuity.md](references/methods/continuity.md)
 - PR delivery: [delivery.md](references/flows/delivery.md)
@@ -78,9 +78,9 @@ Authority: harness rules → task instructions → project `AGENTS.md`/`CLAUDE.m
 | --- | --- |
 | Multi-step work, pause/handoff, takeover, or compaction resume | [Continuity](references/methods/continuity.md) |
 | PR publishing, worktrees, merge queues, or R2 release | [Delivery](references/flows/delivery.md) |
-| Unsettled behavior, new module, or architectural reassessment | [Design](references/flows/design.md) / [Optimization](references/flows/optimization.md) |
-| Diff review, contested decision, or debt cleanup | [Review](references/methods/review.md) / [Cleanup](references/flows/cleanup.md) |
-| Bug after 2 failed attempts, R2 blast radius, or benchmarks | [Investigation](references/methods/investigation.md) / [Evidence](references/methods/evidence.md) |
+| Unsettled behavior, new module, or architectural reassessment | [Design](references/flows/design.md) (keep architecture assessment read-only; favor deletion/deepening) |
+| Diff review, contested decision, or debt cleanup | [Review](references/methods/review.md) (delete only with caller/constraint evidence) |
+| Bug after 2 failed attempts, R2 blast radius, or benchmarks | [Evidence](references/methods/evidence.md) (test the shared premise first) |
 | Learn a mechanism from repo code (read-only) | [ning-learn](skills/ning-learn/SKILL.md) |
 """
 
@@ -210,12 +210,6 @@ def _strip_forced_review(root: Path) -> None:
         text = design_md.read_text(encoding="utf-8")
         text = text.replace(" A still-contested costly choice may warrant [Interrogate](../methods/review.md).", "")
         design_md.write_text(text, encoding="utf-8")
-
-    optimization_md = root / "references" / "flows" / "optimization.md"
-    if optimization_md.is_file():
-        text = optimization_md.read_text(encoding="utf-8")
-        text = text.replace(" and cross-model interrogation ([Review](../methods/review.md), Interrogate)", "")
-        optimization_md.write_text(text, encoding="utf-8")
 
 
 def _rewrite_source_checkout_links(root: Path) -> None:

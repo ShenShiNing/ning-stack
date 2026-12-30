@@ -76,6 +76,24 @@ PYTHONPATH=ning-evals python3 -m ning_evals.admit \
   --out <path-to-admission.json>
 ```
 
+Blinded A/B gate for skill and reference edits (`prepare` emits `judge_packet.json` without arm/telemetry metadata plus private `blind_map.json`; `decide` exits `0` for `SHIP`, `2` for `DROP`, `3` for `INCONCLUSIVE`):
+
+```bash
+PYTHONPATH=ning-evals python3 -m ning_evals.ab_eval prepare \
+  --input <records.json> \
+  --out-dir <blinded-dir> \
+  --seed 2026
+
+PYTHONPATH=ning-evals python3 -m ning_evals.ab_eval decide \
+  --blind-map <blinded-dir>/blind_map.json \
+  --judge <blinded-dir>/judge.json \
+  --base-lines 501 \
+  --candidate-lines 360 \
+  --max-cost-increase-pct 15 \
+  --out <blinded-dir>/ab-report.md \
+  --json-out <blinded-dir>/ab-report.json
+```
+
 Ablation configurations `A`–`G` (including `G`, the ~29-line calibrated candidate) and `discovery_mode` (`auto` vs `forced`) are materialized deterministically by `ning_evals.configs.materialize_config`.
 
 Note: `scripts/lint.py` validates a full `ning-stack` source checkout (including `docs/`, `agents/`, `evals/`, and `tests/`), not minimal materialized skill bundles (`D`/`E`/`F`), which carry `scripts/lint.py` and `scripts/gate.py` only as reference tooling for isolated ablation runs.

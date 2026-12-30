@@ -63,6 +63,9 @@ STALE_TERMS = (
     "references/design.md",
     "references/cleanup.md",
     "references/optimization.md",
+    "references/flows/cleanup.md",
+    "references/flows/optimization.md",
+    "references/methods/investigation.md",
 )
 TEXT_SUFFIXES = {".md", ".py", ".yaml", ".yml", ".json"}
 # Built via concatenation so this file does not match its own privacy rule.

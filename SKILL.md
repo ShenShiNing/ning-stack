@@ -17,21 +17,21 @@ Load only the method or flow relevant to the current task.
 
 | Request | Read |
 | --- | --- |
-| Read-only codebase/history explanation, or bug diagnosis after 2 failed attempts | [Investigation](references/methods/investigation.md); read-only unless diagnosing an authorized fix |
+| Read-only codebase/history explanation, or bug diagnosis after 2 failed attempts | Stay read-only for questions; after 2 failed fixes sharing a premise, reproduce and test the premise first |
 | Review a diff or contested decision | [Review](references/methods/review.md); read-only |
 | Assess R2 blast radius, benchmarks, evidence reuse, or verification harnesses | [Evidence](references/methods/evidence.md) |
 | Prototype an unsettled behavior or interface | [Design, Prototype](references/flows/design.md#prototype) |
 | Decide a new capability's behavior or trade-off | [Design](references/flows/design.md) |
 | Publish/ship a PR, manage branches/worktrees, or coordinate R2 delivery | [Delivery](references/flows/delivery.md) |
-| Remove dead code, stale comments, excess tests, or debt | [Cleanup](references/flows/cleanup.md) |
-| Reassess logical or physical architecture | [Optimization](references/flows/optimization.md) |
+| Remove dead code, stale comments, excess tests, or debt | Delete only with current-standard and caller/constraint evidence; keep non-obvious constraints and unique edge tests |
+| Reassess logical or physical architecture | Map ownership and ADR premises read-only; favor deletion or deepening over premature infrastructure; hold edits for approval |
 | Multi-turn handoffs, compaction, external waits, or multi-task coordination | [Continuity](references/methods/continuity.md); do NOT load for single-turn edits |
 | Learn an unfamiliar mechanism from this repo's real code | [ning-learn](skills/ning-learn/SKILL.md); read-only teaching |
 | Stop repeated rule violations, prune prose, or encode recurring fixes | [Improvement](references/methods/improvement.md) |
 
-**Bounded local fast path:** for a bounded local **R0/R1** edit (no PR/branch/worktree lifecycle, merge queue, cross-slice coordination, or R2 impact), skip `delivery.md`, `continuity.md`, `evidence.md`, and `investigation.md` (except after 2 failed fix attempts). Rely on project naming, types, lint, and tests; obey `## Shared decisions`; commit locally and apply required local review when requested or project-mandated; report observed output and open gaps; and escalate unknown, growing, R2, or PR/worktree/CI/merge-gate/release/data/access-control impact to [Delivery](references/flows/delivery.md). Once root cause is confirmed, apply the smallest edit and verify; once targeted checks pass on the final diff, stop without redundant reruns.
+**Bounded local fast path:** for a bounded local **R0/R1** edit (no PR/branch/worktree lifecycle, merge queue, cross-slice coordination, or R2 impact), skip `delivery.md`, `continuity.md`, and `evidence.md` (still stop and test the shared premise after 2 failed fix attempts). Rely on project naming, types, lint, and tests; obey `## Shared decisions`; commit locally and apply required local review when requested or project-mandated; report observed output and open gaps; and escalate unknown, growing, R2, or PR/worktree/CI/merge-gate/release/data/access-control impact to [Delivery](references/flows/delivery.md). Once root cause is confirmed, apply the smallest edit and verify; once targeted checks pass on the final diff, stop without redundant reruns.
 
-Design produces the brief delivery consumes. Cleanup and optimization ship through delivery.
+Design produces the brief delivery consumes; approved cleanup and architectural refactors ship through delivery.
 
 ## Shared decisions
 

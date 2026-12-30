@@ -1,6 +1,6 @@
 # ning-stack
 
-An engineering skill combining methods from Matt Pocock's skills, Lauren Tan's pstack, and Theo Browne's tstack. Four workflows compose the methods around the requested outcome. Execution, delegation, and monitoring follow the active environment.
+An engineering skill combining methods from Matt Pocock's skills, Lauren Tan's pstack, and Theo Browne's tstack. Two core workflows compose the methods around the requested outcome; cleanup, architectural reassessment, and investigation rules live inline in `SKILL.md` after blinded A/B ablation. Execution, delegation, and monitoring follow the active environment.
 
 Build complex things as simply as possible. Keep one owner accountable, agree on consequential decisions with the user, and prove the result on the real artifact.
 
@@ -9,10 +9,10 @@ Build complex things as simply as possible. Keep one owner accountable, agree on
 | Part | Role |
 | --- | --- |
 | Thin control plane & decision anchors | `SKILL.md` keeps execution light while anchoring decisions in repo-local principles, goals, empirical evidence, sensitive-surface approvals, and a single-agent implementation cost brake. |
-| Engineering methods | Investigation, diagnosis, domain and interface design, prototypes, specifications, testing, verification, review, architecture analysis, and multi-turn continuity. Use them independently or together. |
-| Four workflows | Design, delivery, cleanup, and optimization compose the methods around an outcome and finish line. |
+| Engineering methods | Review, risk-matched evidence and blast radius, multi-turn continuity, and structural improvement. Inline `SKILL.md` rules cover premise-testing diagnosis, debt deletion checks, and read-only architecture assessment. |
+| Two core flows | Design and delivery compose the methods around an outcome and finish line. |
 | Executable tools | Zero-dependency structural linter (`scripts/lint.py`) and read-only GitHub PR gate (`scripts/gate.py`, `ready`/`queued`/`merged` modes). |
-| Evaluation harness | Isolated zero-dependency ablation and scoring package ([ning-evals](ning-evals/README.md)) for comparing skill configurations. |
+| Evaluation harness | Isolated zero-dependency ablation, scoring, and blinded A/B decision package ([ning-evals](ning-evals/README.md), including `ning_evals.ab_eval`). |
 | Project instructions | Supply product constraints, principles, goals, architecture, commands, model choices, permissions, and merge requirements repo-locally. |
 
 Matt's skills contribute decision clarity, deep modules, vertical slices, and behavior-focused tests. pstack contributes investigation, design exploration, blast-radius analysis, and structural correction. tstack contributes delivery finish lines, bounded review, PR supervision, and continuity. The [source map](docs/provenance.md) explains the adaptations.
@@ -26,22 +26,21 @@ Matt's skills contribute decision clarity, deep modules, vertical slices, and be
 - Keep reviewers independent and read-only. Assess requirements and engineering standards separately.
 - Match verification to risk. Reuse evidence only while its assumptions remain valid.
 
-## Four flows
+## Two core flows
 
 | Flow | Purpose | Reference |
 | --- | --- | --- |
 | Design | Understand the existing system, resolve consequential choices, shape the implementation, and agree on a brief or specification. | [Design](references/flows/design.md) |
 | Delivery | Carry an agreed change through implementation, proof, independent review, and the requested finish line. | [Delivery](references/flows/delivery.md) |
-| Cleanup | Remove debt, dead code, stale comments, and unnecessary tests against explicit standards, with evidence for each change. | [Cleanup](references/flows/cleanup.md) |
-| Optimization | Reassess logical and physical architecture, including the premises behind earlier decisions. Keeping the current design is a valid outcome. | [Optimization](references/flows/optimization.md) |
+
+Cleanup, architectural reassessment, and investigation were folded into inline 1-line rules in `SKILL.md` after a 12-run blinded A/B ablation (`-141` prose lines, `-10.1%` uncached tokens/pass, equal combined pass rate, zero regressions).
 
 ## Use a method or compose a workflow
 
-`SKILL.md` is the entrypoint for multi-turn handoffs/compaction, PR/worktree/merge-queue delivery, architectural/policy trade-offs, breaking migrations, R2 changes, review, cleanup, and workflow improvement. Routine bounded single-file R0/R1 local edits can skip the stack or stay on its fast path without loading `delivery.md`, `continuity.md`, `investigation.md` (except after 2 failed fix attempts), or `evidence.md`; a focused review or read-only inquiry goes straight to its method, and multi-stage PR/R2 work loads a flow. Keep compact implementation slices single-agent (without skipping required independent review) and load `continuity.md` only for multi-turn, compaction, external-wait, or multi-task work. Loading is conditional in all cases.
+`SKILL.md` is the entrypoint for multi-turn handoffs/compaction, PR/worktree/merge-queue delivery, architectural/policy trade-offs, breaking migrations, R2 changes, review, cleanup, and workflow improvement. Routine bounded single-file R0/R1 local edits can skip the stack or stay on its fast path without loading `delivery.md`, `continuity.md`, or `evidence.md` (still stopping to test the shared premise after 2 failed fix attempts); a focused review goes straight to its method, and multi-stage PR/R2 work loads a flow. Keep compact implementation slices single-agent (without skipping required independent review) and load `continuity.md` only for multi-turn, compaction, external-wait, or multi-task work. Loading is conditional in all cases.
 
 Ask the agent to use ning-stack to investigate a decision, prototype a state model, review a diff, audit test value, or resume work. These requests do not require a delivery cycle. Shipping code, publishing artifacts, or changing external state still requires the corresponding authorization.
 
-- [Investigation](references/methods/investigation.md): understand behavior and rationale, diagnose difficult bugs, compare designs, and divide independent investigations.
 - [Review](references/methods/review.md): Spec and Standards assessments, findings ledgers, and 1–2 round live-repro review caps (shifting repeated boundary classes into automated checks). Cross-model interrogation is available for consequential disputes.
 - [Evidence](references/methods/evidence.md): proof by risk, test quality, blast radius, evidence reuse, measurements, and reusable verification tools.
 - [Continuity](references/methods/continuity.md): multi-task continuation and acceptance, external waits, decision notes, pause and resume, ownership handoffs, takeovers, old PRs, and backlogs (interactive sessions only; move unattended/batch scheduling into deterministic workflow code).
@@ -56,14 +55,12 @@ Ask the agent to use ning-stack to investigate a decision, prototype a state mod
 
 Small changes use an inline frame and existing check output. Separate specs and decomposition checklists are conditional; a findings ledger starts only when a finding exists. Review starts with deterministic checks and an escape-hatch audit; LLM review rounds are risk-tiered with a ceiling, not a required count. Meaning-preserving prose repairs may skip review when user/project rules allow; semantic changes to agent instructions and operating procedures retain it. Competing designs and review panels stay conditional.
 
-## Connect the four flows
+## Connect the two core flows
 
 | Input | Flow | Outcome and next step |
 | --- | --- | --- |
-| A new capability or an unsettled requirement | Design | Agree acceptance and constraints; hand an inline brief, spec, or vertical tickets to Delivery. |
-| An agreed feature, fix, or refactor | Delivery | Prove, review, and finish locally, ready, queued, or merged. Record maintenance and improvement findings without expanding the task. |
-| Debt measured against current project standards | Cleanup | Keep, remove, rewrite, or encode with evidence; ship changes through Delivery. A disputed architectural premise goes to Optimization. |
-| Architectural friction or a changed premise | Optimization | Keep the current choice or recommend a logical/physical restructure; an approved candidate goes through Design and Delivery. |
+| A new capability, unsettled requirement, or changed architectural premise | Design | Agree acceptance and constraints; hand an inline brief, spec, or vertical tickets to Delivery. |
+| An agreed feature, fix, cleanup, or refactor | Delivery | Prove, review, and finish locally, ready, queued, or merged. Record separate debt and improvement findings without expanding the task. |
 
 Improvement feeds observed failures and friction back into these methods. Recurring maintenance uses an agreed scope, cadence, and action budget; schedules and external writes need authorization. Existing records carry the handoffs, so a small task does not need four documents or four separate agent sessions.
 
