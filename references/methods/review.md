@@ -1,21 +1,19 @@
 # Review
 
-One independent reviewer per round, fresh and read-only, on the user/project model (another family when available). No edits, commits, pushes, comments, or subagents. Each round starts a new reviewer task rather than messaging a previous reviewer.
+One independent reviewer per round, fresh and read-only, on the user/project model (another family when available). No edits, commits, pushes, comments, or subagents. Start a new task each round rather than messaging a prior reviewer.
 
 ## Scope
 
-Review runs in two layers so agents focus on semantic risks tools miss:
-
-- **Layer 1 — Deterministic pre-audit (always first):** run project lint, typecheck, invariants, unused-export checks, and API/schema snapshot diffs, plus an escape-hatch audit of the diff. Any newly added inline lint disable, `@ts-ignore`/`@ts-expect-error`, unsafe cast, `test.skip`/`test.only`, allowlist expansion, or weakened assertion/acceptance criterion is a **blocker** unless explicitly authorized.
+- **Layer 1 — Deterministic pre-audit (always first):** run lint, typecheck, invariants, unused-export checks, and API/schema snapshot diffs, plus a diff escape-hatch audit. Unauthorized inline lint disables, `@ts-ignore`/`@ts-expect-error`, unsafe casts, `test.skip`/`test.only`, allowlist growth, or weakened assertions or acceptance criteria are **blockers**.
 - **Layer 2 — Risk-tiered LLM review:**
-  - *Meaning-preserving prose repairs* (spelling, formatting, links) may skip independent review unless user or project rules require it; report the exemption and scoped checks.
-  - *Low-risk bounded changes* already covered by Layer 1 checks and behavior tests need at most one focused review (or follow project exemption rules).
-  - *Medium-risk changes* (cross-module wiring, state machines, shared UI interactions, semantic edits to instructions/skills/procedures) get one fresh independent review focused on semantics, edge cases, state ownership, and cross-entry parity.
-  - *High-risk changes* (auth/RBAC, migrations, concurrency/transactions, shared/upstream boundaries, irreversible refactors) get cross-family review plus executable counterexamples or [Interrogate](#interrogate).
+  - *Meaning-preserving prose repairs* (spelling, formatting, links): may skip unless user/project rules require it; report exemption and checks.
+  - *Low-risk bounded changes* covered by Layer 1 and behavior tests: at most one focused review (or project exemption).
+  - *Medium-risk changes* (cross-module wiring, state machines, shared UI, semantic edits to instructions/skills/procedures): one fresh review covering semantics, edge cases, state ownership, and cross-entry parity.
+  - *High-risk changes* (auth/RBAC, migrations, concurrency/transactions, shared/upstream boundaries, irreversible refactors): cross-family review plus executable counterexamples or [Interrogate](#interrogate).
 
 ## Standard round
 
-Give the reviewer the repo, base and head SHAs, intent, acceptance, scope exclusions, risk class, applicable standards, existing proof, and CI state. Read the project's existing `REVIEW.md` and any review guidance linked for the affected paths; these refine the review within the project's instruction hierarchy. Create no review-policy file just to run a review. The reviewer reads the diff and surrounding callers and reports:
+Supply repo, base/head SHAs, intent, acceptance, exclusions, risk class, applicable standards, proof, and CI state. Read existing `REVIEW.md`, path guidance (create no new policy file), the diff, and surrounding callers. Output:
 
 ```
 VERDICT: APPROVE or CHANGES
@@ -25,27 +23,24 @@ S1 [blocker|should|nit] [introduced|pre-existing|newly reachable] file:line — 
 T1 [blocker|should|nit] [introduced|pre-existing|newly reachable] file:line — trigger, impact, evidence; violated rule or labelled design judgement; suggested fix.
 ```
 
-Every finding names a concrete trigger and consequence, supported by a source path, violated constraint, or executable reproduction. Mark a pre-existing defect made reachable or more harmful by this change as newly reachable and explain the interaction. Group the same failure class across affected locations in one finding so the owner can fix it together. Report unrelated pre-existing defects as follow-ups rather than attributing them to the patch.
-
-Standards include correctness and the project's documented rules. Skip what tooling already enforces and omit pure style preferences unless requested; label design judgements and show their concrete cost or violated constraint. Check for escape hatches, checklist inflation (full-scope items marked done from samples or mocks; require unavailable environments and untested scope to be recorded explicitly as open gaps), unnecessary tests, narration comments that restate code or flow, compatibility, guards, and abstraction; assess names, duplication, coupling, scattered ownership, and shallow pass-through modules against current needs. State the finding count and say plainly when there is nothing to fix; zero findings is a valid result.
-
-Severity follows impact on valid behavior, not frequency: **blocker** breaks the intended case or reachable security, authorization, data integrity, concurrency, or resource safety; **should** is a real bug valid callers can hit; **nit** is style, speculative hardening, or minor cost. Blocking findings (`blocker`/`should`) require a live reproduction or concrete source-verified failure; speculative edge-case hardening stays non-blocking (`nit`).
+- Ground every finding in a concrete trigger, consequence, and source pointer, violated constraint, or live repro. Mark worsened pre-existing defects `newly reachable`. Group identical failure classes; report unrelated pre-existing defects as follow-ups.
+- Standards check correctness and project rules. Skip tool-enforced or unrequested style; label design judgements with concrete cost. Flag escape hatches, checklist inflation (samples/mocks never check off full-scope; unavailable environments stay open gaps), unnecessary tests/guards/abstractions, narration comments, and scattered ownership. State finding count (`0` is valid).
+- Severity follows impact on valid behavior, not frequency: **blocker** breaks intended behavior or reachable security/auth/data/concurrency/resource safety; **should** is a real bug valid callers hit; **nit** is style, speculative hardening, or minor cost. Blocking findings (`blocker`/`should`) require a live repro or concrete source-verified failure; speculative hardening stays `nit`.
 
 ## Findings and stop
 
-The slice owner verifies every finding. Agree and make the smallest fix, disagree with evidence, or decline a nit or unrelated scope with a reason. Preserve a row per finding (id, severity, outcome, evidence); create no empty ledger. An unresolved older finding survives a new push. Report a real out-of-scope risk as a follow-up.
-
-A new round gets the ledger, responses, changed hunks, and any new base interaction; review only open findings and behavior the previous verdict did not cover. Mark old ids resolved or still open with reasons. Comment and format edits alone need no new round.
-
-Stop on an approval covering the current behavior with no unresolved blocker or should; nits alone do not require another round. Cap LLM review at **1–2 rounds max** and block only on live reproductions or concrete source-verified defects. When the same boundary class recurs across rounds (such as parser escaping, state transitions, or concurrency interleavings), stop adding review rounds and shift it left into a property, fuzz, state-machine, or fault-injection check. After one unresolved exchange or the 2-round cap, escalate any real disagreement to the user. Exhaustion, errors, timeouts, and silence are not approval; cancel a failed run before replacing it with a fresh task.
+- Owner verifies every finding: smallest fix, disagree with evidence, or decline nit/out-of-scope with reason. Keep a ledger (id, severity, outcome, evidence) only when findings exist; unresolved findings survive pushes.
+- Follow-up rounds receive ledger, responses, changed hunks, and new base interactions, reviewing only open findings and newly uncovered behavior. Comment/format-only edits need no new round.
+- Stop on approval with no open `blocker`/`should`. Cap LLM review at **1–2 rounds max**. When the same boundary class recurs (parser escaping, state transitions, concurrency interleavings), shift left into property, fuzz, state-machine, or fault-injection checks instead of adding rounds.
+- Escalate unresolved disagreement after one exchange or the 2-round cap. Exhaustion, errors, timeouts, and silence are not approval; cancel failed runs before replacing.
 
 ## Interrogate
 
-Use for a contested design or high-cost change when two model families are available. Send the same intent, diff or sketch, and constraints to independent read-only reviewers. Merge duplicates, note agreement, and judge each finding: act, consider with the user, note for later, or dismiss with evidence. Present the verdict; do not auto-apply a panel's proposals.
+For contested designs or high-cost changes across two model families: send identical intent, diff/sketch, and constraints to independent read-only reviewers. Merge duplicates, note agreement, judge each finding (act, discuss with user, note, or dismiss with evidence), and present the verdict without auto-applying.
 
 ## Posting on a PR
 
-Post only when authorized. Comments written for the user start with:
+Authorized only. Comments written for the user start with:
 
 ```md
 > [!NOTE]
@@ -54,4 +49,4 @@ Post only when authorized. Comments written for the user start with:
 <Conclusion, evidence, and reply>
 ```
 
-Check facts, private details, and rendered Markdown; confirm the returned URL before resolving a thread. Descriptions and commit messages need no callout.
+Verify facts, privacy, rendered Markdown, and returned URL before resolving a thread. Descriptions and commits need no callout.

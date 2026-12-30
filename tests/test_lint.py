@@ -126,10 +126,14 @@ class StructuralLintTest(unittest.TestCase):
             root = Path(tmp)
             build_valid_repo(root)
             write(root / "SKILL.md", "---\nname: ning-stack\ndescription: false\n---\n\n" + "word " * 700)
+            write(root / "references" / "flows" / "delivery.md", "# Delivery\n\n" + "word " * 700)
+            write(root / "references" / "methods" / "review.md", "# Review\n\n" + "word " * 700)
             write(root / "README.md", f"Old trail.py, abba_bench.py, zero_work_guard.py, Stage 1. {leaked}\n")
             write(root / "evals" / "continuity.json", json.dumps({"cases": [{"id": "d", "request": "", "snapshot": "s", "expected": []}, {"id": "d", "request": "a", "snapshot": "s", "expected": ["e"]}]}))
             errors = lint.lint_repo(root)
-            for needle in ("description", "budget:", "trail.py", "abba_bench.py", "zero_work_guard.py", "Stage 1", "privacy:", "duplicate case id", "cases[0].request"):
+            for target in ("SKILL.md", "references/flows/delivery.md", "references/methods/review.md"):
+                self.assertTrue(any(e.startswith("budget:") and target in e and "(limit 650)" in e for e in errors), (target, errors))
+            for needle in ("description", "trail.py", "abba_bench.py", "zero_work_guard.py", "Stage 1", "privacy:", "duplicate case id", "cases[0].request"):
                 self.assertTrue(any(needle in e for e in errors), (needle, errors))
 
         win_leaked = "C:\\Us" + "ers\\alice\\repo"

@@ -1,57 +1,40 @@
 # Continuity
 
-Read the section for the transition at hand. Reuse existing artifacts rather than rebuilding their history.
+Read the section for the transition at hand; reuse existing records.
 
-**Scope ceiling — interactive sessions only:** do not use Markdown runbooks plus an LLM chat thread as an unattended, batch, or multi-PR scheduler—agents skip gates and forget open work across long queues. When work outgrows interactive supervision, move state, retries, and gate transitions into deterministic workflow code (durable workflow + database) and spawn fresh, stateless agent runs with a scoped brief.
+**Scope ceiling — interactive sessions only:** never use Markdown runbooks plus an LLM chat as an unattended, batch, or multi-PR scheduler. Put state, retries, and gate transitions in deterministic workflow code (durable workflow + DB) spawning fresh stateless agent runs.
 
 ## Continue
 
-For multi-task or multi-session work, keep remaining outcomes, blocking dependencies, owners, worker handles, and evidence pointers in existing progress records. When running parallel waves, state the **write-path partition**, **merge order and freeze window**, **shared heavy-resource budget** (databases, containers, emulators, CI runner memory), and **per-slice approval tier** ([sensitive-surface gate](../../SKILL.md#shared-decisions)). Refer to the runtime's live task state rather than copying it into a second registry. Give bounded execution tasks an outcome they can finish; the request owner keeps whole-goal acceptance and cross-task decisions.
-
-After a result or context recovery, reconcile what is ready, active, returned but unaccepted, accepted, or blocked. A completed run is a returned result; accept its outcome only after checking the artifact and required proof. Tests or other checks still running remain pending work with an owner and a recoverable handle.
-
-Before waiting or closing out, account for every unfinished outcome. Continue authorized, unblocked work within resource and harness turn-ending rules; a blocked workstream leaves independent work runnable. Stop at the agreed finish line, explicit pause, or genuine blockers, naming any partial completion and remaining gaps.
-
-For each external wait, verify the supported resume trigger and who receives its result before claiming automatic continuation. An ended runner is not a subscription. If no supported trigger exists, report the exact pending condition, manual resume action, and automatic-continuation gap; keep independent work moving where permitted. Scheduling, polling, and recovery actions retain their existing authorization limits.
+- Track outcomes, blockers, owners, handles, and evidence pointers in existing records (refer to runtime state, no second registry). The request owner holds whole-goal acceptance and cross-task decisions.
+- Parallel waves state **write-path partition**, **merge order & freeze window**, **shared heavy-resource budget**, and **per-slice approval tier** ([sensitive-surface gate](../../SKILL.md#shared-decisions)).
+- Reconcile ready, active, returned-unaccepted, accepted, and blocked work. Accept a returned run only after checking its artifact and proof; running checks stay pending with an owner and recoverable handle (never duplicate or claim passing).
+- Account for every unfinished outcome before waiting or closing. Continue authorized, unblocked independent work within resource limits, merge freezes, and mandatory host turn-ending rules (if a tool requires ending the turn, end as required while keeping ready streams recorded for the next continuation). Stop at the agreed finish line (never invent extra merge/deployment steps), explicit pause, or genuine blockers; name partial completion and gaps.
+- External waits: verify a supported resume trigger and recipient before claiming automatic continuation (an ended runner is not a subscription). Without one, leave work pending and report automatic resumption unavailable, the pending terminal condition, and manual resume action; never invent subscriptions, monitors, schedules, polling, or duplicate submissions without authorization.
 
 ## Decision notes
 
-Use existing progress notes for decisions and evidence pointers. When an append-only record helps across long sessions, keep a plain note outside the repo logging consequential forks, verified units, pivots/reverts, and blockers—not every action. Append corrections; each new session or owner names inherited notes. Before handoff, confirm entries describe real actions and evidence resolves. Notes preserve context; they do not establish correctness by themselves.
+Reuse existing notes. For long sessions, keep a short append-only out-of-repo note of consequential forks, verified units, pivots/reverts, and blockers. Name inherited notes; verify entries resolve before handoff. Notes preserve context, not correctness.
 
 ## Pause and Handoff
 
-On explicit pause, start no new work and bring owned execution to a safe preserved boundary under the user's stop instructions. Preserve task edits and label incomplete work; keep active work in its current checkout.
-
-When replacing an owner, the old owner stops accepting work, preserves WIP and pending checks, and accounts for every owned writer. The successor starts writing only after old writers are confirmed stopped or explicitly transferred with a single owner. Stopping or transferring writers retains existing authorization limits. If the old owner is unavailable, verify actual task and checkout state; unresolved writer ownership remains a handoff gap. After context compaction, verify worker state; retain live handles and pending results without stopping or relaunching active work.
-
-Leave a short note outside the repo: intent, branch/worktree, decisions, verified/open items, active tasks and pending results, next action and flow/stage, and artifact pointers. Redact sensitive data. Report what is durable and where the next session starts.
+- **Explicit pause:** start no new work; stop active execution at a safe preserved boundary per user instructions, keep WIP in the task checkout, and report paused state and resume point.
+- **Owner replacement:** old owner stops accepting work, preserves WIP/pending checks, and accounts for all writers. Successor writes only after old writers are confirmed stopped or transferred with one owner and preserved WIP (retaining auth limits; if the old owner is unavailable, verify actual task and checkout state—unresolved ownership stays a handoff gap; never run concurrent writers or discard WIP).
+- **Context compaction:** verify live worker/check state; retain active handles and completion routes without stopping, recreating, or duplicating live work.
+- Leave a short redacted out-of-repo resume note (intent, branch/worktree, decisions, verified/open items, active handles/pending results, next action/flow, artifact pointers); state what is durable and where to resume.
 
 ## Pickup
 
-Read the resume note, recent decision points, and relevant source. Reconcile branch, diff, landed commits, open findings, worker results awaiting acceptance, and next runnable units; name the resume point and apply Continue. Do not repeat completed investigation. Inherited claims used at a gate must resolve to real evidence and pass [Evidence](evidence.md), Reuse on the current head/base. Route remaining work to its flow.
+Read the resume note, recent decisions, and source. Reconcile branch, diff, commits, findings, unaccepted results, and runnable units; apply Continue without repeating completed investigation. Inherited gate claims must resolve to real evidence and pass [Evidence](evidence.md#reuse) on current head/base.
 
 ## Takeover
 
-Read the original request, PR/thread, findings, later corrections, and actual code including uncommitted work. Preserve intended behavior, not an inherited implementation by default.
-
-For a replacement PR, import original commits and add fixes separately; honor an explicitly requested in-place or stacked continuation. Preserve authorship and co-author trailers, credit contributors and link the original, retaining verified human credit through a squash. Do not alter or close the original without authorization.
-
-Check the current base and competing work as in Modernize. Independently verify the original failure and relevant workflows, then resume [Delivery](../flows/delivery.md). Report inherited, changed, verified, and credited work.
+Read original request, PR/thread, findings, corrections, and uncommitted code; preserve intended behavior, not inherited code by default. For a replacement PR, import original commits and add fixes separately (honor explicit in-place or stacked continuations), retain author/co-author credit through squash, link original, check base interactions, verify failure independently, and resume [Delivery](../flows/delivery.md). Never alter or close the original PR without authorization.
 
 ## Modernize
 
-Read the old PR's intent, author, head/base, discussion, findings, and diff. Fetch current refs and inspect intervening changes to contracts, ownership, schemas, and dependencies; check whether the work is already solved or would restore something deliberately removed.
-
-Choose before pushing:
-
-- **Modernize:** goal and shape remain useful. Update on a safe branch, resolve by current intent, compare range-diff, prove affected behavior, and use `--force-with-lease` against the observed head when authorized.
-- **Rework:** goal useful, shape obsolete. Propose the smallest rewrite; implement only if authorized.
-- **Close:** superseded or not worth its cost. Give evidence; close only if authorized.
-
-Report disposition, conceptual conflicts, proof, and remaining decisions. Modernization alone does not authorize merging.
+Fetch base, inspect contract/ownership/schema/dependency changes and whether solved or deliberately removed. Choose before pushing: **Modernize** (safe branch, range-diff, proof, authorized `--force-with-lease` against the observed head), **Rework** (propose smallest rewrite; implement if authorized), or **Close** (if authorized). Modernization alone never authorizes merging.
 
 ## Backlog
 
-For requested triage, read each issue and prior decisions, search for an existing solution or duplicate, and verify its claim. Recommend category/state with evidence. A ready item needs acceptance, key interfaces, exclusions, and current/desired behavior; a needs-info item needs established facts and specific questions. Use durable concepts, not line numbers.
-
-Follow explicit state overrides; otherwise confirm the proposed triage disposition before changing tracker state. Posting, labels, and closures require authorization and project conventions, including AI attribution. An already assigned implementation follows delivery rather than asking for triage approval again.
+Read each issue and prior decisions, verify against source/duplicates, and recommend disposition with durable concepts (not line numbers): ready items need acceptance, key interfaces, exclusions, and current/desired behavior; needs-info items need established facts and specific questions. Confirm before tracker mutations unless overridden; follow authorization and AI-attribution rules. Assigned work goes straight to delivery.
