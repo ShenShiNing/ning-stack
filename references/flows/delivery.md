@@ -17,7 +17,7 @@ One owner drives each coherent change; reviewers are independent and read-only. 
 
 Classify by consumer, not extension; scheduled runs never replace pre-merge proof. For R2, releases, persisted data, or access controls, frame recovery in the note and PR body: regression signal, stop/recover steps, residual data/external effects after revert, and safe-env proof or gap (irreversible recovery retains its own authorization).
 
-## Workspace and execution
+## Workspace and change invariants
 
 Follow [Shared decisions](../../SKILL.md#shared-decisions) (`Host safety`, `Scope brake`, `ADR supersession`, `Zero escape hatches`, `Env blockers`). Reuse the task's checkout while preserving unrelated work; never reset or force-update another worktree's branch (especially `main`), and stop only explicitly spawned PIDs (never broad pattern kills like `pkill -f`).
 

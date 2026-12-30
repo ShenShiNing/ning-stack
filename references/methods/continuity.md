@@ -27,8 +27,14 @@ Reuse existing notes. For long sessions, keep a short append-only out-of-repo no
 
 Read the resume note, recent decisions, and source. Reconcile branch, diff, commits, findings, unaccepted results, and runnable units; apply Continue without repeating completed investigation. Inherited gate claims must resolve to real evidence and pass [Evidence](evidence.md#reuse) on current head/base.
 
-## Takeover, Modernize, and Backlog
+## Takeover
 
-- **Takeover:** read original request, PR/thread, findings, corrections, and uncommitted code; preserve intended behavior, not inherited code by default. For a replacement PR, import original commits and add fixes separately (honor explicit in-place or stacked continuations), retain author/co-author credit through squash, link original, check base interactions, verify failure independently, and resume [Delivery](../flows/delivery.md). Never alter or close the original PR without authorization.
-- **Modernize:** fetch base, inspect contract/ownership/schema/dependency changes and whether solved or deliberately removed. Choose before pushing: **Modernize** (safe branch, range-diff, proof, authorized `--force-with-lease` against the observed head), **Rework** (propose smallest rewrite; implement if authorized), or **Close** (if authorized). Modernization alone never authorizes merging.
-- **Backlog:** read each issue and prior decisions, verify against source/duplicates, and recommend disposition with durable concepts (not line numbers): ready items need acceptance, key interfaces, exclusions, and current/desired behavior; needs-info items need established facts and specific questions. Confirm before tracker mutations unless overridden; follow authorization and AI-attribution rules. Assigned work goes straight to delivery.
+Read original request, PR/thread, findings, corrections, and uncommitted code; preserve intended behavior, not inherited code by default. For a replacement PR, import original commits and add fixes separately (honor explicit in-place or stacked continuations), retain author/co-author credit through squash, link original, check base interactions, verify failure independently, and resume [Delivery](../flows/delivery.md). Never alter or close the original PR without authorization.
+
+## Modernize
+
+Fetch base, inspect contract/ownership/schema/dependency changes and whether solved or deliberately removed. Choose before pushing: **Modernize** (safe branch, range-diff, proof, authorized `--force-with-lease` against the observed head), **Rework** (propose smallest rewrite; implement if authorized), or **Close** (if authorized). Modernization alone never authorizes merging.
+
+## Backlog
+
+Read each issue and prior decisions, verify against source/duplicates, and recommend disposition with durable concepts (not line numbers): ready items need acceptance, key interfaces, exclusions, and current/desired behavior; needs-info items need established facts and specific questions. Confirm before tracker mutations unless overridden; follow authorization and AI-attribution rules. Assigned work goes straight to delivery.
