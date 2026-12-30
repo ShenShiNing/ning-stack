@@ -2,6 +2,8 @@
 
 Read the section for the transition at hand. Reuse existing artifacts rather than rebuilding their history.
 
+**Scope ceiling — interactive sessions only:** do not use Markdown runbooks plus an LLM chat thread as an unattended, batch, or multi-PR scheduler—agents skip gates and forget open work across long queues. When work outgrows interactive supervision, move state, retries, and gate transitions into deterministic workflow code (durable workflow + database) and spawn fresh, stateless agent runs with a scoped brief.
+
 ## Continue
 
 For multi-task or multi-session work, keep remaining outcomes, blocking dependencies, owners, worker handles, and evidence pointers in existing progress records. When running parallel waves, state the **write-path partition**, **merge order and freeze window**, **shared heavy-resource budget** (databases, containers, emulators, CI runner memory), and **per-slice approval tier** ([sensitive-surface gate](../../SKILL.md#shared-decisions)). Refer to the runtime's live task state rather than copying it into a second registry. Give bounded execution tasks an outcome they can finish; the request owner keeps whole-goal acceptance and cross-task decisions.

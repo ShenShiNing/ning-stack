@@ -29,7 +29,7 @@ Every finding names a concrete trigger and consequence, supported by a source pa
 
 Standards include correctness and the project's documented rules. Skip what tooling already enforces and omit pure style preferences unless requested; label design judgements and show their concrete cost or violated constraint. Check for escape hatches, checklist inflation (full-scope items marked done from samples or mocks; require unavailable environments and untested scope to be recorded explicitly as open gaps), unnecessary tests, narration comments that restate code or flow, compatibility, guards, and abstraction; assess names, duplication, coupling, scattered ownership, and shallow pass-through modules against current needs. State the finding count and say plainly when there is nothing to fix; zero findings is a valid result.
 
-Severity follows impact on valid behavior, not frequency: **blocker** breaks the intended case or reachable security, authorization, data integrity, concurrency, or resource safety; **should** is a real bug valid callers can hit; **nit** is style, speculative hardening, or minor cost.
+Severity follows impact on valid behavior, not frequency: **blocker** breaks the intended case or reachable security, authorization, data integrity, concurrency, or resource safety; **should** is a real bug valid callers can hit; **nit** is style, speculative hardening, or minor cost. Blocking findings (`blocker`/`should`) require a live reproduction or concrete source-verified failure; speculative edge-case hardening stays non-blocking (`nit`).
 
 ## Findings and stop
 
@@ -37,15 +37,11 @@ The slice owner verifies every finding. Agree and make the smallest fix, disagre
 
 A new round gets the ledger, responses, changed hunks, and any new base interaction; review only open findings and behavior the previous verdict did not cover. Mark old ids resolved or still open with reasons. Comment and format edits alone need no new round.
 
-Stop on an approval covering the current behavior with no unresolved blocker or should; nits alone do not require another round. Three rounds is a ceiling, not a target. Up to five for concrete security, auth, data-loss, concurrency, or state risks while a real finding remains, or on request. After two unresolved exchanges or the budget, present the disagreement for the user's decision. Exhaustion, errors, timeouts, and silence are not approval; cancel a failed run before replacing it with a fresh task.
+Stop on an approval covering the current behavior with no unresolved blocker or should; nits alone do not require another round. Cap LLM review at **1–2 rounds max** and block only on live reproductions or concrete source-verified defects. When the same boundary class recurs across rounds (such as parser escaping, state transitions, or concurrency interleavings), stop adding review rounds and shift it left into a property, fuzz, state-machine, or fault-injection check. After one unresolved exchange or the 2-round cap, escalate any real disagreement to the user. Exhaustion, errors, timeouts, and silence are not approval; cancel a failed run before replacing it with a fresh task.
 
 ## Interrogate
 
 Use for a contested design or high-cost change when two model families are available. Send the same intent, diff or sketch, and constraints to independent read-only reviewers. Merge duplicates, note agreement, and judge each finding: act, consider with the user, note for later, or dismiss with evidence. Present the verdict; do not auto-apply a panel's proposals.
-
-## Council
-
-Only on explicit request or a user-designated decision class. Three strong models from three providers, using named members first; report unavailable members rather than substitute. Keep scope fixed. For code reviews collect scores out of ten (or no score), useful findings, disagreements, and next steps. A fix gets a fresh round. If there is a PR, keep per-round scores in its description.
 
 ## Posting on a PR
 
