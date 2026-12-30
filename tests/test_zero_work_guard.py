@@ -108,6 +108,31 @@ class ZeroWorkGuardTest(unittest.TestCase):
         self.assertFalse(zero_work_guard.evaluate_guard(skipped, max_skipped=0)["ok"])
         self.assertTrue(zero_work_guard.evaluate_guard(skipped, max_skipped=2)["ok"])
 
+        go_sub = zero_work_guard.parse_test_output(
+            "--- PASS: TestGroup (0.00s)\n    --- SKIP: TestGroup/optional (0.00s)\nPASS\n",
+            runner="auto",
+        )
+        self.assertEqual(go_sub["runner"], "go")
+        self.assertEqual(go_sub["skipped"], 1)
+        self.assertFalse(zero_work_guard.evaluate_guard(go_sub, max_skipped=0)["ok"])
+        self.assertTrue(zero_work_guard.evaluate_guard(go_sub, max_skipped=1)["ok"])
+
+        vitest_err = zero_work_guard.parse_test_output(
+            "Tests  1 passed (1)\nErrors  1 error\n",
+            runner="auto",
+        )
+        self.assertEqual(vitest_err["runner"], "vitest")
+        self.assertEqual(vitest_err["errors"], 1)
+        self.assertFalse(zero_work_guard.evaluate_guard(vitest_err)["ok"])
+
+        unexp = zero_work_guard.parse_test_output(
+            "Ran 1 test in 0.001s\n\nFAILED (unexpected successes=1)\n",
+            runner="auto",
+        )
+        self.assertEqual(unexp["runner"], "unittest")
+        self.assertEqual(unexp["failed"], 1)
+        self.assertFalse(zero_work_guard.evaluate_guard(unexp)["ok"])
+
     def test_cli_live_command_and_json_out(self):
         py = sys.executable
         with tempfile.TemporaryDirectory() as tmp:
@@ -154,6 +179,16 @@ class ZeroWorkGuardTest(unittest.TestCase):
                     ["--log", str(log_path), "--", py, "-c", "pass"]
                 )
             self.assertEqual(rc_both, 1)
+
+            unexp_log = Path(tmp) / "unexp.log"
+            unexp_log.write_text(
+                "Ran 1 test in 0.001s\n\nFAILED (unexpected successes=1)\n", encoding="utf-8"
+            )
+            unexp_err = StringIO()
+            with redirect_stderr(unexp_err):
+                rc_unexp = zero_work_guard.main(["--log", str(unexp_log)])
+            self.assertEqual(rc_unexp, 1)
+            self.assertIn("failed=1", unexp_err.getvalue())
 
 
 if __name__ == "__main__":
