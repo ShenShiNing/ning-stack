@@ -10,7 +10,7 @@ Test observable behavior through public interfaces, at the highest existing seam
 - Prefer literal expectations, worked examples, or specification examples over recomputing the implementation's answer.
 - Mock existing external boundaries (network, provider, clock), not private collaborators. A refactor that preserves behavior should preserve tests.
 - If no honest seam reproduces the bug, report the gap instead of adding a shallow test for confidence.
-- Visual-only changes use captures. Stateful UI and multi-surface interactions must exercise out-of-order async responses, scope or permission revocation clearing stale state and disabled actions, and both narrow and wide viewports on a real running surface rather than mocked DOM alone. Mechanical changes may rely on existing tests when project rules permit. Deleting tests requires the coverage decision in [Cleanup](../flows/cleanup.md).
+- Visual-only changes use captures. Stateful UI and multi-surface interactions must exercise out-of-order async responses, scope or permission revocation clearing stale state and disabled actions, and both narrow and wide viewports on a real running surface rather than mocked DOM alone. Mechanical changes may rely on existing tests when project rules permit. Delete a test only when it is dead, tautological, or duplicated at a higher seam; keep unique edge/regression coverage on doubt.
 - **Zero-work guard:** verify the test runner executed `> 0` relevant cases with no silent skips; `fast_only`, filtered-to-zero, or mocked-away runs are not proof.
 - Avoid coverage `%` vanity metrics; for high-risk invariants (auth, billing, state machines, parsers), run fault-injection or mutation proof in a disposable copy and confirm the planted fault actually breaks the suite.
 

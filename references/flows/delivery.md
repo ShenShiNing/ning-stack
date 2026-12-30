@@ -24,7 +24,7 @@ Classify instructions by what consuming them changes, not file extension. Schedu
 
 - Reuse the task's safe checkout; preserve the user's primary checkout and unrelated work. Create task branches directly from `origin/<base>` and never reset or force-update a branch checked out in another worktree (especially `main`).
 - Never kill processes by broad name or path pattern (for example `pkill -f`); stop only explicit spawned PIDs. Never write to live user data directories.
-- Repro bugs before fixing; make the smallest change at existing public seams (red-to-green vertical slices for behavior changes; see [Evidence](../methods/evidence.md) and [Investigation](../methods/investigation.md)). Keep proof tied to tested head/base.
+- Repro bugs before fixing; make the smallest change at existing public seams (red-to-green vertical slices for behavior changes; see [Evidence](../methods/evidence.md); after 2 failed fixes sharing a premise, test the premise first). Keep proof tied to tested head/base.
 - Enforce the `SKILL.md` shared invariants: **scope brake**, **ADR supersession**, **zero escape hatches**, and **environment-blocker brake** (stop after one confirmed sandbox/missing-base blocker; report exact error as a gap).
 
 ## Publish, review, and CI
@@ -45,4 +45,4 @@ For GitHub PRs, run `scripts/gate.py --repo OWNER/REPO --pr NUMBER --head REVIEW
 
 `merged`: pin head (`--match-head-commit` or equivalent) and confirm merge. `queued`: confirm enrollment and leave to queue. `ready`: leave open with auto-merge off. Report blockers and preserve the PR unmerged if any gate fails.
 
-Close out with acceptance, proof, review outcome, finish state, and gaps; remove this task's clean merged worktree and local branch without touching unrelated checkouts. Route debt to [Cleanup](cleanup.md), changed premises to [Optimization](optimization.md), and process friction to [Improvement](../methods/improvement.md) without expanding scope. Special entries: [Continuity](../methods/continuity.md), [Evidence, Numbers](../methods/evidence.md#numbers).
+Close out with acceptance, proof, review outcome, finish state, and gaps; remove this task's clean merged worktree and local branch without touching unrelated checkouts. Promote separate debt, changed architectural premises (to [Design](design.md)), and recurring process friction (to [Improvement](../methods/improvement.md)) without expanding scope. Special entries: [Continuity](../methods/continuity.md), [Evidence, Numbers](../methods/evidence.md#numbers).

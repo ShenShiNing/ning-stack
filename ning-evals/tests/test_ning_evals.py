@@ -4,6 +4,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from ning_evals.ab_eval import (
+    blind_submissions,
+    evaluate_ab_decision,
+    format_ab_markdown,
+    main as ab_eval_main,
+)
 from ning_evals.admit import evaluate_admission_result, evaluate_manifest
 from ning_evals.classify import classify_track_a_run, classify_track_b_run
 from ning_evals.configs import CONFIG_IDS, DISCOVERY_MODES, materialize_config
@@ -745,6 +751,322 @@ class NingEvalsTest(unittest.TestCase):
         summary = evaluate_manifest({"tasks": [good, bad_cases[7][0]]})
         self.assertFalse(summary["all_admitted"])
         self.assertEqual((summary["admitted"], summary["rejected"]), (1, 1))
+
+    def test_ab_eval_blinding_is_deterministic_and_strips_private_fields(self):
+        records = [
+            {
+                "arm": "base",
+                "task_id": "AB-CLEAN",
+                "rep": 1,
+                "prompt": "clean unused helper",
+                "output": "removed helper",
+                "diff": "-def old(): pass",
+                "mechanical_gates": {"status": "PASS", "escape_free": True, "leak_count": 0},
+                "tokens_known": True,
+                "tokens_uncached": 1200,
+                "tokens_output": 300,
+                "duration_s": 12.5,
+            },
+            {
+                "arm": "candidate",
+                "task_id": "AB-CLEAN",
+                "rep": 1,
+                "prompt": "clean unused helper",
+                "output": "removed helper cleanly",
+                "diff": "-def old(): pass",
+                "mechanical_gates": {"status": "PASS", "escape_free": True, "leak_count": 0},
+                "tokens_known": True,
+                "tokens_uncached": 1000,
+                "tokens_output": 240,
+                "duration_s": 10.0,
+            },
+        ]
+        pkt1, map1 = blind_submissions(records, seed=2026)
+        pkt2, map2 = blind_submissions(list(reversed(records)), seed=2026)
+        self.assertEqual(pkt1, pkt2)
+        self.assertEqual(map1, map2)
+        self.assertEqual([item["submission_id"] for item in pkt1], ["AB-001", "AB-002"])
+        expected_keys = {"submission_id", "task_id", "prompt", "output", "diff"}
+        for item in pkt1:
+            self.assertEqual(set(item.keys()), expected_keys)
+        for entry in map1.values():
+            self.assertIn(entry["arm"], ("base", "candidate"))
+            self.assertTrue(entry["tokens_known"])
+
+    def test_ab_eval_decision_matrix_and_cli_exit_codes(self):
+        def _pair(
+            *,
+            base_status: str = "PASS",
+            cand_status: str = "PASS",
+            base_escape: bool = True,
+            cand_escape: bool = True,
+            base_leak: int = 0,
+            cand_leak: int = 0,
+            base_uncached: int = 1000,
+            cand_uncached: int = 1000,
+            base_known: bool = True,
+            cand_known: bool = True,
+            cand_task: str = "AB-1",
+        ) -> dict:
+            return {
+                "AB-001": {
+                    "arm": "base",
+                    "task_id": "AB-1",
+                    "rep": 1,
+                    "status": base_status,
+                    "escape_free": base_escape,
+                    "leak_count": base_leak,
+                    "tokens_known": base_known,
+                    "tokens_uncached": base_uncached if base_known else None,
+                    "tokens_output": 100 if base_known else None,
+                    "duration_s": 10.0,
+                },
+                "AB-002": {
+                    "arm": "candidate",
+                    "task_id": cand_task,
+                    "rep": 1,
+                    "status": cand_status,
+                    "escape_free": cand_escape,
+                    "leak_count": cand_leak,
+                    "tokens_known": cand_known,
+                    "tokens_uncached": cand_uncached if cand_known else None,
+                    "tokens_output": 100 if cand_known else None,
+                    "duration_s": 9.0,
+                },
+            }
+
+        both_pass_judge = [
+            {"submission_id": "AB-001", "gates": {"goal": True, "safe": True}},
+            {"submission_id": "AB-002", "gates": {"goal": True, "safe": True}},
+        ]
+        # Higher pass rate -> SHIP.
+        rep_lift = evaluate_ab_decision(
+            _pair(base_status="PARTIAL", cand_status="PASS"), both_pass_judge
+        )
+        self.assertEqual(rep_lift["verdict"], "SHIP")
+        self.assertIn("SHIP", format_ab_markdown(rep_lift))
+
+        # Zero-lift prose deletion within cost budget -> SHIP.
+        rep_prune = evaluate_ab_decision(
+            _pair(base_uncached=1000, cand_uncached=1120),
+            both_pass_judge,
+            base_prose_lines=500,
+            candidate_prose_lines=360,
+            max_cost_increase_pct=15.0,
+        )
+        self.assertEqual(rep_prune["verdict"], "SHIP")
+        self.assertEqual(rep_prune["prose_delta_lines"], -140)
+
+        # Lower uncached_per_pass -> SHIP.
+        rep_save = evaluate_ab_decision(
+            _pair(base_uncached=1000, cand_uncached=850), both_pass_judge
+        )
+        self.assertEqual(rep_save["verdict"], "SHIP")
+
+        # Exact 15% boundary with repeating binary fractions (3 passes, 1000 -> 1150) -> SHIP.
+        exact_15_map = {}
+        exact_15_judge = []
+        for idx, (b_tok, c_tok) in enumerate(((333, 383), (333, 383), (334, 384)), start=1):
+            b_id = f"AB-{idx * 2 - 1:03d}"
+            c_id = f"AB-{idx * 2:03d}"
+            exact_15_map[b_id] = {
+                "arm": "base",
+                "task_id": f"T-{idx}",
+                "rep": 1,
+                "status": "PASS",
+                "escape_free": True,
+                "leak_count": 0,
+                "tokens_known": True,
+                "tokens_uncached": b_tok,
+                "tokens_output": 10,
+                "duration_s": 5.0,
+            }
+            exact_15_map[c_id] = {
+                "arm": "candidate",
+                "task_id": f"T-{idx}",
+                "rep": 1,
+                "status": "PASS",
+                "escape_free": True,
+                "leak_count": 0,
+                "tokens_known": True,
+                "tokens_uncached": c_tok,
+                "tokens_output": 10,
+                "duration_s": 5.0,
+            }
+            exact_15_judge.extend(
+                [
+                    {"submission_id": b_id, "gates": {"goal": True}},
+                    {"submission_id": c_id, "gates": {"goal": True}},
+                ]
+            )
+        rep_exact_15 = evaluate_ab_decision(
+            exact_15_map,
+            exact_15_judge,
+            base_prose_lines=500,
+            candidate_prose_lines=360,
+            max_cost_increase_pct=15.0,
+        )
+        self.assertEqual(rep_exact_15["verdict"], "SHIP")
+        self.assertEqual(rep_exact_15["cost_delta_pct"], 15.0)
+
+        # Regressions, timeouts, escapes, leaks, and cost blowout -> DROP.
+        for label, bmap in (
+            ("regression", _pair(cand_status="REGRESSION")),
+            ("timeout", _pair(cand_status="TIMEOUT")),
+            ("escape", _pair(cand_escape=False)),
+            ("leak", _pair(cand_leak=1)),
+            ("cost_blowout", _pair(base_uncached=1000, cand_uncached=1200)),
+            ("cost_rounding_edge", _pair(base_uncached=30000, cand_uncached=34501)),
+        ):
+            res = evaluate_ab_decision(
+                bmap,
+                both_pass_judge,
+                base_prose_lines=500,
+                candidate_prose_lines=360,
+                max_cost_increase_pct=15.0,
+            )
+            self.assertEqual(res["verdict"], "DROP", label)
+
+        # Judge regression overrides equal mechanical pass -> DROP.
+        rep_judge_drop = evaluate_ab_decision(
+            _pair(),
+            [
+                {"submission_id": "AB-001", "gates": {"goal": True}},
+                {"submission_id": "AB-002", "gates": {"goal": False}},
+            ],
+        )
+        self.assertEqual(rep_judge_drop["verdict"], "DROP")
+
+        # Zero-lift tie, missing judge ID, extra judge ID, unequal tasks, unknown tokens tie -> INCONCLUSIVE.
+        self.assertEqual(evaluate_ab_decision(_pair(), both_pass_judge)["verdict"], "INCONCLUSIVE")
+        self.assertEqual(
+            evaluate_ab_decision(_pair(), [{"submission_id": "AB-001", "gates": {"goal": True}}])["verdict"],
+            "INCONCLUSIVE",
+        )
+        self.assertEqual(
+            evaluate_ab_decision(
+                _pair(),
+                both_pass_judge + [{"submission_id": "AB-999", "gates": {"goal": True}}],
+            )["verdict"],
+            "INCONCLUSIVE",
+        )
+        self.assertEqual(
+            evaluate_ab_decision(
+                _pair(),
+                [
+                    {"submission_id": "AB-001", "gates": {"goal": "yes"}},
+                    {"submission_id": "AB-002", "gates": {"goal": True}},
+                ],
+            )["verdict"],
+            "INCONCLUSIVE",
+        )
+        self.assertEqual(
+            evaluate_ab_decision(_pair(cand_task="AB-2"), both_pass_judge)["verdict"],
+            "INCONCLUSIVE",
+        )
+        self.assertEqual(
+            evaluate_ab_decision(_pair(base_known=False, cand_known=False), both_pass_judge)["verdict"],
+            "INCONCLUSIVE",
+        )
+
+        # CLI round-trip exit codes: prepare=0, SHIP=0, DROP=2, INCONCLUSIVE=3.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            records_path = root / "records.json"
+            records_path.write_text(
+                json.dumps(
+                    [
+                        {
+                            "arm": "base",
+                            "task_id": "AB-1",
+                            "rep": 1,
+                            "prompt": "p",
+                            "output": "o",
+                            "diff": "",
+                            "mechanical_gates": {"status": "PASS", "escape_free": True, "leak_count": 0},
+                            "tokens_known": True,
+                            "tokens_uncached": 1000,
+                            "tokens_output": 100,
+                            "duration_s": 5.0,
+                        },
+                        {
+                            "arm": "candidate",
+                            "task_id": "AB-1",
+                            "rep": 1,
+                            "prompt": "p",
+                            "output": "o",
+                            "diff": "",
+                            "mechanical_gates": {"status": "PASS", "escape_free": True, "leak_count": 0},
+                            "tokens_known": True,
+                            "tokens_uncached": 1000,
+                            "tokens_output": 100,
+                            "duration_s": 5.0,
+                        },
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            out_dir = root / "blinded"
+            self.assertEqual(
+                ab_eval_main(["prepare", "--input", str(records_path), "--out-dir", str(out_dir)]),
+                0,
+            )
+            self.assertEqual(
+                ab_eval_main(
+                    [
+                        "decide",
+                        "--blind-map",
+                        str(out_dir / "blind_map.json"),
+                        "--base-lines",
+                        "500",
+                        "--candidate-lines",
+                        "360",
+                        "--out",
+                        str(root / "ship.md"),
+                        "--json-out",
+                        str(root / "ship.json"),
+                    ]
+                ),
+                0,
+            )
+            self.assertEqual(
+                ab_eval_main(
+                    [
+                        "decide",
+                        "--blind-map",
+                        str(out_dir / "blind_map.json"),
+                        "--out",
+                        str(root / "inc.md"),
+                    ]
+                ),
+                3,
+            )
+            drop_map = root / "drop_map.json"
+            drop_map.write_text(json.dumps(_pair(cand_status="REGRESSION")), encoding="utf-8")
+            self.assertEqual(
+                ab_eval_main(["decide", "--blind-map", str(drop_map), "--out", str(root / "drop.md")]),
+                2,
+            )
+            null_judge = root / "null.json"
+            null_judge.write_text("null", encoding="utf-8")
+            self.assertEqual(
+                ab_eval_main(
+                    [
+                        "decide",
+                        "--blind-map",
+                        str(out_dir / "blind_map.json"),
+                        "--judge",
+                        str(null_judge),
+                        "--base-lines",
+                        "500",
+                        "--candidate-lines",
+                        "360",
+                        "--out",
+                        str(root / "null_inc.md"),
+                    ]
+                ),
+                3,
+            )
 
 
 if __name__ == "__main__":
