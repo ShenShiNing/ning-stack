@@ -133,6 +133,46 @@ class ZeroWorkGuardTest(unittest.TestCase):
         self.assertEqual(unexp["failed"], 1)
         self.assertFalse(zero_work_guard.evaluate_guard(unexp)["ok"])
 
+        for sample, exp_runner, exp_err, exp_fail in (
+            (" Test Files  1 failed | 1 passed (2)\n      Tests  1 passed (1)\n", "vitest", 1, 0),
+            ("Test Suites: 1 failed, 1 passed\nTests: 1 passed, 1 total\n", "vitest", 1, 0),
+            (" Test Files  1 failed (1)\n", "vitest", 1, 0),
+            ("--- PASS: TestA (0.00s)\n=== RUN   TestB\npanic: boom\nFAIL\texample.com/pkg\t0.012s\n", "go", 0, 1),
+            ("test result: FAILED. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n", "cargo", 0, 1),
+        ):
+            with self.subTest(regression=sample.strip()):
+                parsed = zero_work_guard.parse_test_output(sample, runner="auto")
+                self.assertEqual(parsed["runner"], exp_runner)
+                self.assertTrue(parsed["parsed"])
+                self.assertEqual(parsed["errors"], exp_err)
+                self.assertEqual(parsed["failed"], exp_fail)
+                self.assertFalse(zero_work_guard.evaluate_guard(parsed)["ok"])
+
+        truncated = zero_work_guard.parse_test_output(
+            "test_a ... ok\n----------------------------------------------------------------------\nRan 5 tests in 0.100s\n",
+            runner="auto",
+        )
+        self.assertEqual(truncated["runner"], "unittest")
+        self.assertFalse(truncated["parsed"])
+        self.assertFalse(zero_work_guard.evaluate_guard(truncated)["ok"])
+
+        desel_zero = zero_work_guard.parse_test_output(
+            "collected 10 items / 10 deselected / 0 selected\n=== 10 deselected in 0.01s ===\n",
+            runner="auto",
+        )
+        self.assertEqual(desel_zero["runner"], "pytest")
+        self.assertTrue(desel_zero["parsed"])
+        self.assertEqual(desel_zero["executed"], 0)
+        self.assertFalse(zero_work_guard.evaluate_guard(desel_zero)["ok"])
+
+        desel_pass = zero_work_guard.parse_test_output(
+            "=== 5 passed, 2 deselected in 0.10s ===\n",
+            runner="auto",
+        )
+        self.assertEqual(desel_pass["runner"], "pytest")
+        self.assertEqual(desel_pass["executed"], 5)
+        self.assertTrue(zero_work_guard.evaluate_guard(desel_pass)["ok"])
+
     def test_cli_live_command_and_json_out(self):
         py = sys.executable
         with tempfile.TemporaryDirectory() as tmp:

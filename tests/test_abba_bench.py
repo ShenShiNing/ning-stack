@@ -149,6 +149,25 @@ class AbbaBenchTest(unittest.TestCase):
             )
         self.assertEqual(rc_bad, 1)
 
+        cwd_err = StringIO()
+        with redirect_stderr(cwd_err):
+            rc_cwd = abba_bench.main(
+                [
+                    "--blocks",
+                    "1",
+                    "--warmup",
+                    "0",
+                    "--cwd",
+                    "/nonexistent_dir_xyz",
+                    "--cmd-a",
+                    "true",
+                    "--cmd-b",
+                    "true",
+                ]
+            )
+        self.assertEqual(rc_cwd, 1)
+        self.assertIn("ERROR:", cwd_err.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

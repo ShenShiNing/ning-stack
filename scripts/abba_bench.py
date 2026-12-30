@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Zero-dependency interleaved ABBA benchmark runner with peak RSS and zero-work guards."""
+"""Zero-dependency POSIX interleaved ABBA benchmark runner with peak RSS and zero-work guards.
+
+Requires POSIX (`os.wait4`, `os.killpg`) on Linux or macOS.
+"""
 
 from __future__ import annotations
 
@@ -134,6 +137,31 @@ def _summarize_arm(runs: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def _report(
+    verdict: str,
+    reason: str,
+    *,
+    blocks: int,
+    allow_ballpark: bool,
+    runs: list[dict[str, Any]],
+    arm_a: dict[str, Any] | None = None,
+    arm_b: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    return {
+        "schema_version": 1,
+        "verdict": verdict,
+        "reason": reason,
+        "blocks": blocks,
+        "allow_ballpark": allow_ballpark,
+        "arms": {
+            "A": _summarize_arm([]) if arm_a is None else arm_a,
+            "B": _summarize_arm([]) if arm_b is None else arm_b,
+        },
+        "order": [r["arm"] for r in runs],
+        "runs": runs,
+    }
+
+
 def compare_abba(
     runs: list[dict[str, Any]],
     *,
@@ -150,18 +178,14 @@ def compare_abba(
     total_zero_work = arm_a["zero_work_runs"] + arm_b["zero_work_runs"]
 
     if total_errors > 0:
-        verdict = "ERROR"
-        reason = f"{total_errors} timed run(s) failed or timed out"
+        verdict, reason = "ERROR", f"{total_errors} timed run(s) failed or timed out"
     elif total_zero_work > 0:
-        verdict = "ZERO_WORK"
-        reason = f"{total_zero_work} timed run(s) failed the zero-work guard"
+        verdict, reason = "ZERO_WORK", f"{total_zero_work} timed run(s) failed the zero-work guard"
     elif not runs_a or not runs_b or len(runs_a) != len(runs_b):
-        verdict = "ERROR"
-        reason = f"unbalanced timed runs (A={len(runs_a)}, B={len(runs_b)})"
+        verdict, reason = "ERROR", f"unbalanced timed runs (A={len(runs_a)}, B={len(runs_b)})"
     elif blocks < 4:
         if allow_ballpark:
-            verdict = "BALLPARK"
-            reason = f"ballpark only ({blocks} block(s) < 4; no statistical claim)"
+            verdict, reason = "BALLPARK", f"ballpark only ({blocks} block(s) < 4; no statistical claim)"
         else:
             verdict = "INCONCLUSIVE"
             reason = f"insufficient interleaved blocks ({blocks} < 4); use --blocks 4 or --allow-ballpark"
@@ -169,36 +193,20 @@ def compare_abba(
         p25_a, p75_a = arm_a["p25_ms"], arm_a["p75_ms"]
         p25_b, p75_b = arm_b["p25_ms"], arm_b["p75_ms"]
         if p75_b < p25_a:
-            verdict = "B_FASTER"
-            reason = f"B IQR [{p25_b}, {p75_b}]ms strictly below A IQR [{p25_a}, {p75_a}]ms"
+            verdict, reason = "B_FASTER", f"B IQR [{p25_b}, {p75_b}]ms strictly below A IQR [{p25_a}, {p75_a}]ms"
         elif p75_a < p25_b:
-            verdict = "A_FASTER"
-            reason = f"A IQR [{p25_a}, {p75_a}]ms strictly below B IQR [{p25_b}, {p75_b}]ms"
+            verdict, reason = "A_FASTER", f"A IQR [{p25_a}, {p75_a}]ms strictly below B IQR [{p25_b}, {p75_b}]ms"
         else:
-            verdict = "INCONCLUSIVE"
-            reason = f"overlapping IQRs (A=[{p25_a}, {p75_a}]ms, B=[{p25_b}, {p75_b}]ms)"
+            verdict, reason = "INCONCLUSIVE", f"overlapping IQRs (A=[{p25_a}, {p75_a}]ms, B=[{p25_b}, {p75_b}]ms)"
 
-    return {
-        "schema_version": 1,
-        "verdict": verdict,
-        "reason": reason,
-        "blocks": blocks,
-        "allow_ballpark": allow_ballpark,
-        "arms": {"A": arm_a, "B": arm_b},
-        "order": [r["arm"] for r in runs],
-        "runs": runs,
-    }
+    return _report(verdict, reason, blocks=blocks, allow_ballpark=allow_ballpark, runs=runs, arm_a=arm_a, arm_b=arm_b)
 
 
-def _validate_positive_finite(value: float, name: str) -> float:
-    if isinstance(value, bool) or not math.isfinite(value) or value <= 0:
-        raise ValueError(f"{name} must be a finite number > 0")
-    return value
-
-
-def _validate_non_negative_finite(value: float, name: str) -> float:
-    if isinstance(value, bool) or not math.isfinite(value) or value < 0:
-        raise ValueError(f"{name} must be a finite number >= 0")
+def _validate_finite(value: float, name: str, *, strictly_positive: bool = False) -> float:
+    too_small = value <= 0 if strictly_positive else value < 0
+    if isinstance(value, bool) or not math.isfinite(value) or too_small:
+        op = ">" if strictly_positive else ">="
+        raise ValueError(f"{name} must be a finite number {op} 0")
     return value
 
 
@@ -218,8 +226,8 @@ def run_benchmark(
         raise ValueError("--blocks must be >= 1")
     if warmup < 0:
         raise ValueError("--warmup must be >= 0")
-    _validate_positive_finite(timeout, "--timeout")
-    _validate_non_negative_finite(min_duration_ms, "--min-duration-ms")
+    _validate_finite(timeout, "--timeout", strictly_positive=True)
+    _validate_finite(min_duration_ms, "--min-duration-ms")
     work_pattern = re.compile(min_work_regex) if min_work_regex is not None else None
 
     for w_idx in range(warmup):
@@ -233,16 +241,13 @@ def run_benchmark(
                 check_work=False,
             )
             if res["error"] is not None:
-                return {
-                    "schema_version": 1,
-                    "verdict": "ERROR",
-                    "reason": f"warmup {w_idx + 1} arm {arm} failed: {res['error']}",
-                    "blocks": blocks,
-                    "allow_ballpark": allow_ballpark,
-                    "arms": {"A": _summarize_arm([]), "B": _summarize_arm([])},
-                    "order": [],
-                    "runs": [],
-                }
+                return _report(
+                    "ERROR",
+                    f"warmup {w_idx + 1} arm {arm} failed: {res['error']}",
+                    blocks=blocks,
+                    allow_ballpark=allow_ballpark,
+                    runs=[],
+                )
 
     runs: list[dict[str, Any]] = []
     for block_idx in range(1, blocks + 1):
@@ -291,13 +296,12 @@ def main(argv: list[str] | None = None) -> int:
             cwd=args.cwd,
             allow_ballpark=args.allow_ballpark,
         )
-    except (ValueError, re.error) as exc:
+        if args.json_out is not None:
+            args.json_out.parent.mkdir(parents=True, exist_ok=True)
+            args.json_out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    except (OSError, ValueError, re.error) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
-
-    if args.json_out is not None:
-        args.json_out.parent.mkdir(parents=True, exist_ok=True)
-        args.json_out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
     arm_a = report["arms"]["A"]
     arm_b = report["arms"]["B"]

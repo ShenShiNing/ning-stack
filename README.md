@@ -128,6 +128,8 @@ python3 scripts/abba_bench.py --blocks 4 --warmup 1 \
   --min-work-regex "work=ok"
 ```
 
+`scripts/abba_bench.py` requires POSIX (Linux/macOS, for `os.wait4` and `os.killpg`). For Go suites, pass `go test -v` to `scripts/zero_work_guard.py` so per-test `--- PASS/FAIL/SKIP:` lines are present.
+
 `scripts/lint.py` enforces repository layout (`references/flows/` vs `references/methods/`), reachability from `SKILL.md`, skill metadata, script-to-test pairing, line budgets, relative links/anchors, stale references, privacy hygiene, and `evals/*.json` schemas. GitHub Actions runs both on pushes and pull requests.
 
 Continuity instruction changes also use the [behavior replay cases](evals/README.md). These are independent decision exercises, separate from deterministic script tests; they do not establish unattended runtime reliability.
