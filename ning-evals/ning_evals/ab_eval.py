@@ -287,6 +287,7 @@ def evaluate_ab_decision(
     blind_map: dict[str, dict[str, Any]],
     judge_results: Any | None = None,
     *,
+    judge_supplied: bool | None = None,
     base_prose_lines: int | None = None,
     candidate_prose_lines: int | None = None,
     max_cost_increase_pct: float = 15.0,
@@ -313,7 +314,7 @@ def evaluate_ab_decision(
         norm_entry = {**entry, "status": status}
         arm_entries[entry["arm"]].append((sid, norm_entry))
 
-    judge_used = judge_results is not None
+    judge_used = (judge_results is not None) if judge_supplied is None else bool(judge_supplied)
     judge_valid = True
     judge_pass_by_id: dict[str, bool] | None = None
     judge_errors: list[str] = []
@@ -351,17 +352,22 @@ def evaluate_ab_decision(
         else None
     )
     tokens_both_complete = base["tokens_complete"] and cand["tokens_complete"]
+    base_exact: float | None = None
+    cand_exact: float | None = None
+    cost_delta_pct_exact: float | None = None
     cost_delta_pct: float | None = None
     if (
         tokens_both_complete
-        and base["uncached_per_pass"] is not None
-        and cand["uncached_per_pass"] is not None
-        and base["uncached_per_pass"] > 0
+        and base["combined_pass_n"] > 0
+        and cand["combined_pass_n"] > 0
+        and base["total_uncached_known"] is not None
+        and cand["total_uncached_known"] is not None
     ):
-        cost_delta_pct = round(
-            (cand["uncached_per_pass"] - base["uncached_per_pass"]) / base["uncached_per_pass"] * 100.0,
-            2,
-        )
+        base_exact = base["total_uncached_known"] / base["combined_pass_n"]
+        cand_exact = cand["total_uncached_known"] / cand["combined_pass_n"]
+        if base_exact > 0:
+            cost_delta_pct_exact = (cand_exact - base_exact) / base_exact * 100.0
+            cost_delta_pct = round(cost_delta_pct_exact, 2)
 
     reasons: list[str] = []
     if base["valid_n"] == 0 or cand["valid_n"] == 0:
@@ -398,11 +404,11 @@ def evaluate_ab_decision(
         if (
             cand["combined_pass_n"] == base["combined_pass_n"]
             and cand["regressions_or_timeouts"] == base["regressions_or_timeouts"]
-            and cost_delta_pct is not None
-            and cost_delta_pct > max_cost_increase_pct
+            and cost_delta_pct_exact is not None
+            and cost_delta_pct_exact > max_cost_increase_pct
         ):
             drop_reasons.append(
-                f"tie with uncached_per_pass increase {cost_delta_pct:.2f}% > {max_cost_increase_pct:.2f}%"
+                f"tie with uncached_per_pass increase {cost_delta_pct_exact:.4f}% > {max_cost_increase_pct:.2f}%"
             )
 
         if drop_reasons:
@@ -422,16 +428,15 @@ def evaluate_ab_decision(
             if (
                 prose_delta_lines is not None
                 and prose_delta_lines < 0
-                and (cost_delta_pct is None or cost_delta_pct <= max_cost_increase_pct)
+                and (cost_delta_pct_exact is None or cost_delta_pct_exact <= max_cost_increase_pct)
             ):
                 gains.append(
                     f"prose reduced by {-prose_delta_lines} lines within cost budget"
                 )
             if (
-                tokens_both_complete
-                and base["uncached_per_pass"] is not None
-                and cand["uncached_per_pass"] is not None
-                and cand["uncached_per_pass"] < base["uncached_per_pass"]
+                base_exact is not None
+                and cand_exact is not None
+                and cand_exact < base_exact
             ):
                 gains.append(
                     f"lower uncached_per_pass ({cand['uncached_per_pass']} < {base['uncached_per_pass']})"
@@ -551,6 +556,7 @@ def _cmd_decide(args: argparse.Namespace) -> int:
     report = evaluate_ab_decision(
         blind_map,
         judge_results,
+        judge_supplied=(args.judge is not None),
         base_prose_lines=args.base_lines,
         candidate_prose_lines=args.candidate_lines,
         max_cost_increase_pct=args.max_cost_increase_pct,

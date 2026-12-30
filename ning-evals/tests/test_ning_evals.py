@@ -870,6 +870,7 @@ class NingEvalsTest(unittest.TestCase):
             ("escape", _pair(cand_escape=False)),
             ("leak", _pair(cand_leak=1)),
             ("cost_blowout", _pair(base_uncached=1000, cand_uncached=1200)),
+            ("cost_rounding_edge", _pair(base_uncached=30000, cand_uncached=34501)),
         ):
             res = evaluate_ab_decision(
                 bmap,
@@ -999,6 +1000,26 @@ class NingEvalsTest(unittest.TestCase):
             self.assertEqual(
                 ab_eval_main(["decide", "--blind-map", str(drop_map), "--out", str(root / "drop.md")]),
                 2,
+            )
+            null_judge = root / "null.json"
+            null_judge.write_text("null", encoding="utf-8")
+            self.assertEqual(
+                ab_eval_main(
+                    [
+                        "decide",
+                        "--blind-map",
+                        str(out_dir / "blind_map.json"),
+                        "--judge",
+                        str(null_judge),
+                        "--base-lines",
+                        "500",
+                        "--candidate-lines",
+                        "360",
+                        "--out",
+                        str(root / "null_inc.md"),
+                    ]
+                ),
+                3,
             )
 
 
