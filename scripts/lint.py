@@ -33,8 +33,8 @@ REQUIRED_COMPANION_SKILLS = ("ning-learn",)
 WORD_BUDGETS = {
     "root_skill": 650,
     "companion_skill": 1000,
-    "flow": 950,
-    "method": 950,
+    "flow": 600,
+    "method": 600,
 }
 STALE_TERMS = (
     "trail.py",
