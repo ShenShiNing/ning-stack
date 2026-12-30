@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import stat
 import subprocess
+import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -12,6 +15,17 @@ from pathlib import Path
 from scripts import lint
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+def _rm_tree(path: Path) -> None:
+    def _on_error(func, target, _exc) -> None:
+        os.chmod(target, stat.S_IWRITE)
+        func(target)
+
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=_on_error)
+    else:
+        shutil.rmtree(path, onerror=_on_error)
 
 
 def write(path: Path, content: str) -> None:
@@ -118,13 +132,18 @@ class StructuralLintTest(unittest.TestCase):
             for needle in ("description", "budget:", "trail.py", "abba_bench.py", "zero_work_guard.py", "Stage 1", "privacy:", "duplicate case id", "cases[0].request"):
                 self.assertTrue(any(needle in e for e in errors), (needle, errors))
 
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            build_valid_repo(root)
-            subprocess.run(["git", "-C", str(root), "init", "-q"], check=True)
-            subprocess.run(["git", "-C", str(root), "add", "-A"], check=True)
-            write(root / "docs" / "untracked.md", f"Path: {leaked}\n")
-            self.assertTrue(any("privacy:" in e and "untracked.md" in e for e in lint.lint_repo(root)))
+        win_leaked = "C:\\Us" + "ers\\alice\\repo"
+        tmp_dir = Path(tempfile.mkdtemp())
+        try:
+            build_valid_repo(tmp_dir)
+            subprocess.run(["git", "-C", str(tmp_dir), "init", "-q"], check=True)
+            subprocess.run(["git", "-C", str(tmp_dir), "add", "-A"], check=True)
+            write(tmp_dir / "docs" / "untracked.md", f"Path: {leaked}\nWin: {win_leaked}\n")
+            errors = lint.lint_repo(tmp_dir)
+            self.assertTrue(any("privacy:" in e and "untracked.md" in e and "/ho" + "me/" in e for e in errors), errors)
+            self.assertTrue(any("privacy:" in e and "untracked.md" in e and "C:" in e and "Us" + "ers" in e for e in errors), errors)
+        finally:
+            _rm_tree(tmp_dir)
 
     def test_cli_exit_codes(self):
         with redirect_stdout(StringIO()), redirect_stderr(StringIO()):

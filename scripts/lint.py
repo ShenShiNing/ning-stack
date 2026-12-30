@@ -15,7 +15,7 @@ INLINE_CODE_RE = re.compile(r"(`+)(?!`)(?:(?!\1)[^\n])*\1")
 HEADING_RE = re.compile(r"^#{1,6}\s+(.*?)\s*$")
 TAG_RE = re.compile(r"<[^>]+>")
 NON_SLUG_RE = re.compile(r"[^\w\s-]", re.UNICODE)
-FRONTMATTER_RE = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
+FRONTMATTER_RE = re.compile(r"\A---\r?\n(.*?)\r?\n---\r?\n", re.DOTALL)
 INLINE_LINK_RE = re.compile(r"(?<!!)\[[^\]]*\]\(([^)]*)\)")
 REF_DEF_RE = re.compile(r"^[ ]{0,3}\[([^\]]+)\]:[ \t]*(.*?)\s*$")
 FULL_REF_RE = re.compile(r"(?<!!)\[[^\]]+\]\[([^\]]+)\]")
@@ -51,7 +51,10 @@ STALE_TERMS = (
 )
 TEXT_SUFFIXES = {".md", ".py", ".yaml", ".yml", ".json"}
 # Built via concatenation so this file does not match its own privacy rule.
-FORBIDDEN_HOME_PREFIXES = ("/ho" + "me/", "/Us" + "ers/")
+FORBIDDEN_HOME_RE = re.compile(
+    r"(?:/ho" + r"me/|/Us" + r"ers/|[A-Za-z]:[/\\]Us" + r"ers[/\\])",
+    re.IGNORECASE,
+)
 
 
 def _strip_fences(text: str) -> str:
@@ -214,6 +217,8 @@ def tracked_text_files(root: Path) -> list[Path]:
             ["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
         )
         if res.returncode == 0:
@@ -333,9 +338,9 @@ def lint_repo(root: Path) -> list[str]:
     for path in tracked_text_files(root):
         rel = path.relative_to(root).as_posix()
         for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
-            for prefix in FORBIDDEN_HOME_PREFIXES:
-                if prefix in line:
-                    errors.append(f"privacy: {rel}:{lineno} contains local path prefix {prefix!r}")
+            match = FORBIDDEN_HOME_RE.search(line)
+            if match:
+                errors.append(f"privacy: {rel}:{lineno} contains local path prefix {match.group(0)!r}")
 
     if (root / "evals").exists():
         for jp in sorted((root / "evals").glob("*.json")):

@@ -81,6 +81,17 @@ ln -sfn ~/.agents/skills/ning-stack ~/.claude/skills/ning-stack
 ln -sfn ~/.agents/skills/ning-stack/skills/ning-learn ~/.claude/skills/ning-learn
 ```
 
+**Windows (PowerShell, no admin/Developer Mode required):**
+
+```powershell
+git clone https://github.com/ShenShiNing/ning-stack "$HOME\.agents\skills\ning-stack"
+
+$codexSkills = if ($env:CODEX_HOME) { Join-Path $env:CODEX_HOME "skills" } else { Join-Path $HOME ".codex\skills" }
+New-Item -ItemType Directory -Force -Path $codexSkills | Out-Null
+New-Item -ItemType Junction -Path (Join-Path $codexSkills "ning-stack") -Target "$HOME\.agents\skills\ning-stack"
+New-Item -ItemType Junction -Path (Join-Path $codexSkills "ning-learn") -Target "$HOME\.agents\skills\ning-stack\skills\ning-learn"
+```
+
 For Antigravity, register both `~/.agents/skills/ning-stack` and `~/.agents/skills/ning-stack/skills/ning-learn` in `~/.gemini/config/skills.json`. Automatic discovery is enabled; you can also invoke `ning-stack` or `ning-learn` explicitly.
 
 ## Use it in a project
@@ -116,14 +127,14 @@ It reads classic branch protection and active branch rules to catch required che
 
 It neither changes PR state nor merges. `reviewDecision` is only an extra veto: an empty value, `APPROVED`, or `REVIEW_REQUIRED` does not establish independent review or satisfy required approvals. Review acceptance, required GitHub approvals, authorization, queue state, skipped/`fast_only` check scope, base interactions, and the final pinned merge remain the owner's responsibility. A pass is a snapshot, not protection against later head, base, or review changes.
 
-Structural lint and tests require **Python 3.9+ (standard library only)**:
+Structural lint and tests support **Linux, macOS, and Windows (Python 3.9+, standard library only)**:
 
 ```bash
 python3 scripts/lint.py
 python3 -m unittest discover -s tests
 ```
 
-`scripts/lint.py` enforces repository layout (`references/flows/` vs `references/methods/`), reachability from `SKILL.md`, skill metadata, script-to-test pairing, word budgets, relative links/anchors, stale references, privacy hygiene, and `evals/*.json` schemas. GitHub Actions runs both on Python 3.9 and 3.12 for pushes and pull requests.
+`scripts/lint.py` enforces repository layout (`references/flows/` vs `references/methods/`), reachability from `SKILL.md`, skill metadata, script-to-test pairing, word budgets, relative links/anchors, stale references, privacy hygiene, and `evals/*.json` schemas. GitHub Actions runs both across Ubuntu (Python 3.9 and 3.12), macOS (3.12), and Windows (3.12) for pushes and pull requests.
 
 Continuity instruction changes also use the [behavior replay cases](evals/README.md). These are independent decision exercises, separate from deterministic script tests; they do not establish unattended runtime reliability.
 

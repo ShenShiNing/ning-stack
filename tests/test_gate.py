@@ -17,7 +17,8 @@ OTHER = "b" * 40
 FAKE_GH = """#!/usr/bin/env python3
 import json, os, sys
 state_file = os.environ["FAKE_GH_STATE"]
-state = json.load(open(state_file))
+with open(state_file, encoding="utf-8") as f:
+    state = json.load(f)
 line = " ".join(sys.argv[1:])
 state["calls"].append(line)
 for answer in state["answers"]:
@@ -26,7 +27,8 @@ for answer in state["answers"]:
         break
 else:
     answer = {"code": 99, "stdout": "", "stderr": "unexpected call: " + line}
-json.dump(state, open(state_file, "w"))
+with open(state_file, "w", encoding="utf-8") as f:
+    json.dump(state, f)
 sys.stdout.write(answer["stdout"])
 sys.stderr.write(answer["stderr"])
 sys.exit(answer["code"])
@@ -74,9 +76,16 @@ class Gate(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
         root = Path(self.dir.name)
-        gh = root / "gh"
-        gh.write_text(FAKE_GH)
-        gh.chmod(0o755)
+        if sys.platform == "win32":
+            (root / "fake_gh.py").write_text(FAKE_GH, encoding="utf-8")
+            (root / "gh.cmd").write_text(
+                f'@echo off\r\n"{sys.executable}" "%~dp0fake_gh.py" %*\r\n',
+                encoding="utf-8",
+            )
+        else:
+            gh = root / "gh"
+            gh.write_text(FAKE_GH, encoding="utf-8")
+            gh.chmod(0o755)
         self.state = root / "state.json"
 
     def tearDown(self):
@@ -95,7 +104,7 @@ class Gate(unittest.TestCase):
             for index, answer in enumerate(answers[:2]):
                 body = {"message": message, "status": "403"}
                 answer.update(code=1, stdout=json.dumps(body if index == 0 else [body]), stderr=message)
-        self.state.write_text(json.dumps({"answers": answers, "calls": []}))
+        self.state.write_text(json.dumps({"answers": answers, "calls": []}), encoding="utf-8")
         env = {
             **os.environ,
             "PATH": f"{self.dir.name}{os.pathsep}{os.environ['PATH']}",
@@ -104,9 +113,9 @@ class Gate(unittest.TestCase):
         result = subprocess.run(
             [sys.executable, "-I", str(SCRIPT), "--repo", "o/r", "--pr", "7",
              "--head", head, "--finish", finish, *extra],
-            capture_output=True, text=True, env=env,
+            capture_output=True, text=True, encoding="utf-8", errors="replace", env=env,
         )
-        return result, json.loads(self.state.read_text())["calls"]
+        return result, json.loads(self.state.read_text(encoding="utf-8"))["calls"]
 
     def passes(self, answers, *extra, **kw):
         result, calls = self.gate(answers, *extra, **kw)
@@ -183,17 +192,17 @@ class Gate(unittest.TestCase):
     def test_allow_no_checks_cannot_waive_policy_access_errors(self):
         result, _ = self.gate([view(), required([]), view()], "--allow-no-checks")
         self.assertEqual(result.returncode, 0, result.stdout)
-        data = json.loads(self.state.read_text())
+        data = json.loads(self.state.read_text(encoding="utf-8"))
         for answer in data["answers"]:
             answer.pop("used", None)
             if "/protection" in answer["match"]:
                 answer.update(code=1, stdout="", stderr="HTTP 403: denied")
-        self.state.write_text(json.dumps(data))
+        self.state.write_text(json.dumps(data), encoding="utf-8")
         env = {**os.environ, "PATH": f"{self.dir.name}{os.pathsep}{os.environ['PATH']}",
                "FAKE_GH_STATE": str(self.state)}
         result = subprocess.run([sys.executable, "-I", str(SCRIPT), "--repo", "o/r", "--pr", "7",
                                  "--head", HEAD, "--finish", "ready", "--allow-no-checks"],
-                                capture_output=True, text=True, env=env)
+                                capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("403", result.stdout)
 

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import subprocess
 import sys
 from urllib.parse import quote
@@ -35,8 +36,16 @@ class GateError(Exception):
 
 
 def gh(*args: str) -> subprocess.CompletedProcess:
+    gh_bin = shutil.which("gh") or "gh"
     try:
-        return subprocess.run(["gh", *args], capture_output=True, text=True, timeout=60)
+        return subprocess.run(
+            [gh_bin, *args],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+        )
     except (OSError, subprocess.TimeoutExpired) as error:
         raise GateError(f"gh could not run: {error}") from error
 
