@@ -19,7 +19,7 @@ Classify by consumer, not extension; scheduled runs never replace pre-merge proo
 
 ## Workspace and execution
 
-Follow [Shared decisions](../../SKILL.md#shared-decisions) (`Host safety`, `Scope brake`, `ADR supersession`, `Zero escape hatches`, `Env blockers`). Reuse the task's checkout; never reset or force-update another worktree's branch (especially `main`).
+Follow [Shared decisions](../../SKILL.md#shared-decisions) (`Host safety`, `Scope brake`, `ADR supersession`, `Zero escape hatches`, `Env blockers`). Reuse the task's checkout while preserving unrelated work; never reset or force-update another worktree's branch (especially `main`), and stop only explicitly spawned PIDs (never broad pattern kills like `pkill -f`).
 
 Repro first; smallest change at public seams (red-to-green, [Evidence](../methods/evidence.md); test shared premise after 2 failed fixes). Tie proof to head/base.
 

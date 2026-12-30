@@ -14,8 +14,8 @@ Act once a mistake class happens twice (inspect recent commits, reverts, review 
 4. **Behavior test:** fails when behavior breaks, survives internal refactors.
 5. **Docs or rules last:** judgment calls only.
 
-- Prove each new check fails on a real past mistake locally and in CI. Inline exceptions need a reason, expiry, and human approval.
-- Keep a rule-to-enforcer table; add an enforcer for repeated rules and drop prose once impossible. Ship via [Delivery](../flows/delivery.md).
+- Prove each new check fails on a real past mistake; run the same command locally and in CI. Inline exceptions need a reason, expiry, and human approval.
+- Keep a rule-to-enforcer table; a rule already written and repeated gets an enforcer in the same change, and prose drops once impossible. Ship via [Delivery](../flows/delivery.md).
 
 ## Prune prose
 
@@ -34,7 +34,7 @@ On request or after a notable stage overrun, inspect primary sources (transcript
 - **Information access:** needed read-only logs or access the agent lacked.
 - **Workflow stages:** waits that did not reduce risk.
 
-Present candidates by severity with evidence. Apply authorized edits; ask before changing shared skills, instructions, or global config.
+Present candidates by severity with evidence. Apply already-authorized edits; ask before expanding into shared skills, instructions, or global config outside that scope.
 
 ## Evolving this stack
 

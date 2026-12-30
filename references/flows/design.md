@@ -11,7 +11,7 @@ Agree on behavior and shape, then hand delivery the smallest executable brief.
 
 ## Ground
 
-- Read the owner, callers, glossary/ADRs, and nearest feature, test, and UI precedent. Trace runtime flow for unfamiliar behavior and check git history/ADRs before reversing a decision.
+- Read the owner, callers, glossary/ADRs, and nearest feature, test, and UI precedent. Trace runtime flow for unfamiliar behavior, check git history/ADRs before reversing a decision, look up observable facts yourself, and proceed once current behavior, ownership, and constraints have source pointers.
 - Keep product-specific principles, goals, and empirical facts repo-local rather than copying them into generic prompts.
 - When evidence contradicts a proposal, premature infrastructure, or a breaking migration, reject or defer it with cited files/measurements and offer an alternative, experiment, or staged plan with an approval gate.
 
@@ -25,8 +25,8 @@ Agree on behavior and shape, then hand delivery the smallest executable brief.
 ## Shape
 
 - For new or changed interfaces, sketch caller usage first; state ownership, data/state shape, errors, constraints, test seams, and placement. Established seams need no new round.
-- Keep one authoritative owner per rule and state across UI, dynamic, tool, and API entries.
-- Apply the deletion test: remove pass-throughs; justify adapters only with a second real implementation or present ownership/lifecycle need.
+- Prefer deep modules (little a caller must know, substantial behavior behind the interface), one authoritative owner per rule and state across UI/dynamic/tool/API entries, and discriminated unions over correlated booleans for mutually exclusive states.
+- Apply the deletion test: if removing a module removes complexity, it is a pass-through; if complexity spreads across callers, it earns its place. Justify adapters only with a second real implementation or present ownership/lifecycle need.
 - Follow [Shared decisions](../../SKILL.md#shared-decisions) for code-over-prose, hard cuts, and ADR supersession.
 - Draft 2–3 competing sketches only for contested, irreversible, or unprecedented shapes; use [Interrogate](../methods/review.md#interrogate) for high-cost disputes.
 - Surface consequential departures during implementation and revisit the sketch or ADR instead of stacking workarounds or caller leakage.
@@ -41,11 +41,11 @@ Agree on behavior and shape, then hand delivery the smallest executable brief.
 
 - **Inline brief (default):** acceptance, decisions and reasons, ownership/seams, constraints, exclusions.
 - **Spec (multi-owner/session or requested):** problem/solution, testable behaviors, decisions, test seams, exclusions. Prefer durable concepts over drifting paths; keep prototype snippets only when encoding a decision.
-- **Tickets (multi-owner/session):** vertical slices sized to one context, prefactor first, explicit blocking edges. Confirm granularity and edges once.
+- **Tickets (multi-owner/session):** independently demonstrable vertical slices sized to one context, prefactor first, explicit blocking edges; confirm granularity and edges once. Migration strategy follows project data and hard-cut rules.
 - Keep artifacts local unless tracker publication is authorized.
 
 ## Long horizon
 
 - Keep a local map: destination, settled decisions with links, open questions, exclusions.
 - Turn sharp questions into research, prototype, grilling, or implementation tickets with blocking edges.
-- Resolve a coherent decision per session and update the map; enter delivery once relevant decisions settle. Publish only when authorized.
+- Work the unblocked frontier, resolve a coherent decision per session, and update the map; enter delivery once relevant decisions settle. Publish only when authorized.

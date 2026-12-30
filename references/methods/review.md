@@ -4,7 +4,7 @@ One independent reviewer per round, fresh and read-only, on the user/project mod
 
 ## Scope
 
-- **Layer 1 — Deterministic pre-audit (always first):** run lint, typecheck, invariants, unused-export checks, and API/schema snapshot diffs, plus a diff escape-hatch audit. Unauthorized inline lint disables, `@ts-ignore`/`@ts-expect-error`, unsafe casts, `test.skip`/`test.only`, allowlist growth, or weakened assertions/checks are **blockers**.
+- **Layer 1 — Deterministic pre-audit (always first):** run lint, typecheck, invariants, unused-export checks, and API/schema snapshot diffs, plus a diff escape-hatch audit. Unauthorized inline lint disables, `@ts-ignore`/`@ts-expect-error`, unsafe casts, `test.skip`/`test.only`, allowlist growth, or weakened assertions or acceptance criteria are **blockers**.
 - **Layer 2 — Risk-tiered LLM review:**
   - *Meaning-preserving prose repairs* (spelling, formatting, links): may skip unless user/project rules require it; report exemption and checks.
   - *Low-risk bounded changes* covered by Layer 1 and behavior tests: at most one focused review (or project exemption).
@@ -13,7 +13,7 @@ One independent reviewer per round, fresh and read-only, on the user/project mod
 
 ## Standard round
 
-Supply repo, base/head SHAs, intent, acceptance, exclusions, risk class, applicable standards, proof, and CI state. Read existing `REVIEW.md` and path guidance (create no new policy file). Output:
+Supply repo, base/head SHAs, intent, acceptance, exclusions, risk class, applicable standards, proof, and CI state. Read existing `REVIEW.md`, path guidance (create no new policy file), the diff, and surrounding callers. Output:
 
 ```
 VERDICT: APPROVE or CHANGES
@@ -40,7 +40,7 @@ For contested designs or high-cost changes across two model families: send ident
 
 ## Posting on a PR
 
-Authorized only. Replies for the user start with:
+Authorized only. Comments written for the user start with:
 
 ```md
 > [!NOTE]

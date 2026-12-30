@@ -32,11 +32,11 @@ Record head, base, and patch identity; link existing output instead of copying i
 ## Numbers
 
 - Before claiming a speedup, inspect measurement code, production settings, machine load, and end-to-end path. Count errors and completed work, confirm work ran inside the timed region, and identify the limiter.
-- Compare equally tuned cases using **interleaved ABBA blocks** (`>= 4` blocks / `8` runs per side); report median, spread, unit, count, and peak memory/RSS where relevant. Overlapping spread, unknown limiter, or mismatched settings is inconclusive. Label single-run ballparks explicitly.
+- Compare equally tuned cases using **interleaved ABBA blocks** (`>= 4` blocks / `8` runs per side); report median, spread, unit, count, and peak memory/RSS where relevant. Overlapping spread, unknown limiter, or mismatched settings is inconclusive. A requested ballpark may use one explicitly labelled run.
 - Sustained optimization: reproduce, freeze harness + correctness gate, record baseline, test one mechanism per iteration. Keep changes exceeding noise with correctness intact; revert failures with notes; change hypothesis on plateaus.
 
 ## Verification harness
 
 - Build a project-local helper only when agents repeatedly improvise the same real-surface verification; reuse existing launch/test infra first.
 - Launch safely, check readiness, drive stable handles, capture real outcomes, and clean up only what it started.
-- Keep a small verified feature map and run it end to end; report product regressions instead of hiding them in harness updates. Respect project browser/infra limits.
+- Keep a small feature map and run the helper end to end before relying on it; when the app changes, check the map against source and run affected journeys. Report product regressions instead of hiding them in harness updates, and respect project browser/infra limits.
