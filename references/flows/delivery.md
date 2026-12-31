@@ -19,9 +19,9 @@ Classify by consumer, not extension; scheduled runs never replace pre-merge proo
 
 ## Workspace and change invariants
 
-Follow [Shared decisions](../../SKILL.md#shared-decisions) (`Host safety`, `Scope brake`, `ADR supersession`, `Zero escape hatches`, `Env blockers`). Reuse the task's checkout while preserving unrelated work; never reset or force-update another worktree's branch (especially `main`), and stop only explicitly spawned PIDs (never broad pattern kills like `pkill -f`).
+Follow [Shared decisions](../../SKILL.md#shared-decisions) (`Host safety`, `Scope brake`, `ADR supersession`, `Zero escape hatches`, `Env blockers`). Reuse the task checkout while preserving unrelated work; never touch another worktree's branch (especially `main`), and stop only explicitly spawned PIDs (including lingering local verification processes).
 
-Repro first; smallest change at public seams (red-to-green, [Evidence](../methods/evidence.md); test shared premise after 2 failed fixes). Tie proof to head/base.
+Repro first; smallest change at public seams (red-to-green, [Evidence](../methods/evidence.md); test shared premise after 2 failed fixes). Self-check module boundaries and redundancy before publishing; tie proof to head/base.
 
 ## Publish, review, and CI
 
@@ -41,4 +41,4 @@ Fetch and verify latest head:
 GitHub: `scripts/gate.py --repo OWNER/REPO --pr N --head SHA --finish ready|queued|merged` (`--require-label`, `--require-check`; [README](../../README.md#validate)). Checks remote state only—not review quality, scope, or authorization.
 
 - `merged`: pin head (`--match-head-commit` or equivalent), confirm merge. `queued`: confirm enrollment. `ready`: open, auto-merge off. Preserve unmerged and report blockers on failure.
-- Close out: acceptance, proof, review, state, gaps; remove clean merged worktree/branch. Promote debt, changed premises ([Design](design.md)), and friction ([Improvement](../methods/improvement.md)) separately. Also: [Continuity](../methods/continuity.md), [Numbers](../methods/evidence.md#numbers).
+- **Outcome integrity & closeout:** separate delivery finish line from demonstrated real-world outcomes (deployment, live integration, existing-client impact, adoption); never expand authority to close a gap. Report acceptance, proof, review, state, gaps/dependencies, and next verification step; remove clean merged worktrees/branches. Promote separate debt, changed premises ([Design](design.md)), and friction ([Improvement](../methods/improvement.md)). Also: [Continuity](../methods/continuity.md), [Numbers](../methods/evidence.md#numbers).

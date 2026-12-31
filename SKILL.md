@@ -41,18 +41,17 @@ Design briefs delivery; approved cleanup and refactors ship through delivery.
 - **Project rules first:** repo-local principles, goals, and invariants (`AGENTS.md`, ADRs, specs) override generic heuristics.
 - **Evidence first:** cite files, tests, and measurements; separate observation from inference.
 - **Pushback:** reject or defer risky asks with evidence, a staged alternative, and an approval gate.
-- **Own outcomes:** look up observable facts, reuse settled seams, and finish authorized work.
-- **Decisions:** bundle consequential product, ownership, and irreversible choices with a recommendation; decide reversible details yourself.
+- **Human attention:** treat user attention as scarce—look up observable facts, reuse settled seams, decide reversible details, and carry authorized work through its finish line without mid-stream prompts. Bundle consequential product, ownership, and irreversible choices into concise decision-first briefs with a recommendation.
 - **ADR supersession:** propose with evidence; keep required checks until agreed; link the old ADR and update code and docs together.
 - **Hard cuts:** retire old paths instead of stacking dual paths when project rules allow.
 - **Cost brake:** keep compact implementation single-agent; parallelize large disjoint streams while keeping required independent review.
 - **Zero escape hatches:** no lint disables, `@ts-ignore`/`@ts-expect-error`, unsafe casts, skipped tests, allowlist bloat, or weakened checks.
-- **Scope brake:** exclude unrelated refactors and debt from fix PRs; promote them separately.
+- **Scope brake:** keep changes bounded to the agreed goal; exclude unrelated refactors and debt, and promote them separately.
 - **Sensitive surfaces:** even under batch or merge authorization, hold auth/RBAC, billing, destructive migrations, data deletion, and production writes at `ready` for explicit per-slice approval unless pre-authorized.
 - **Host safety:** preserve other checkouts, branch from `origin/<base>`, kill explicit PIDs only, never touch live data.
 - **Env blockers:** stop retrying after one confirmed sandbox or missing-ref error; report command and error.
 - **Code over prose:** enforce boundaries via naming, types, lint, and tests; comment non-obvious why only.
-- **Minimalism & closeout:** skip unneeded steps; report finish state, evidence, decisions, and gaps.
+- **Minimalism & closeout:** skip unneeded steps; report delivery state separately from verified real-world outcomes, with evidence, decisions, and gaps.
 
 ## Sources
 
